@@ -5,20 +5,17 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>FRC Playbook</title>
 <meta name="claude:search" content="A match-strategy playbook and autonomous path builder for an FRC robotics team. People make plays for auto, teleop and endgame by drawing on a field with robots, arrows and zones, write when to use each play, sort plays into folders and search them by keyword. A second tab maps full autonomous routines with waypoints, variables and timing, similar to Choreo or PathPlanner.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@600;700;800&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light dark;
 --bg:light-dark(#ffffff,#0d1119);--panel:light-dark(#f3f5f8,#131923);--panel2:light-dark(#e8ecf2,#1a2230);--field:light-dark(#ffffff,#0e131b);
 --line:light-dark(#d8dee8,#263042);--text:light-dark(#121823,#e7ecf3);--muted:light-dark(#5b687b,#93a0b4);
 --accent:light-dark(#1f5fd6,#5b9cff);--selBg:light-dark(#e5eeff,#182a46);--selLine:light-dark(#9dbdf5,#2f5491);
 --red:light-dark(#d7263d,#ff5b6b);--blue:light-dark(#1f5fd6,#5b9cff);--danger:light-dark(#c8243a,#ff6b6b);--warn:light-dark(#9a6200,#ffb547);--ok:light-dark(#157a49,#46d18a);
---stage:#0b0f16;--card:light-dark(#ffffff,#131923);--hd:"Barlow Semi Condensed",Barlow,system-ui,sans-serif}
+--stage:#0b0f16;--card:light-dark(#ffffff,#131923);--hd:system-ui,sans-serif}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%}
-body{background:var(--bg);color:var(--text);font:15px/1.45 Barlow,system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden;display:flex;flex-direction:column}
+body{background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden;display:flex;flex-direction:column}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 button,input,select,textarea{font:inherit;color:inherit}
 button{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 11px;cursor:pointer;white-space:nowrap;font-weight:500}
@@ -60,11 +57,11 @@ input[type=checkbox],input[type=range]{accent-color:var(--accent)}
 </style>
 <div id="top">
   <div class="brand">
-    <svg width="30" height="20" viewBox="0 0 30 20" aria-hidden="true"><rect x="1" y="1" width="28" height="18" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><rect x="2" y="2" width="6" height="16" fill="#3b7bff"/><rect x="22" y="2" width="6" height="16" fill="#ff4d5e"/><path d="M15 2v16" stroke="currentColor" stroke-dasharray="2 2"/></svg>
     <b>FRC Playbook</b>
   </div>
   <nav class="seg" id="nav"><button data-view="playbook" class="on">Playbook</button><button data-view="auto">Auto builder</button></nav>
   <div class="grow"></div>
+  <button id="roleBtn" class="rolechip" title="Switch between Strategy and Programming">Strategy</button>
   <span id="sync" class="pill" title=""><i></i><span>Saved on this device</span></span>
 </div>
 
@@ -192,7 +189,7 @@ button.big{padding:11px 18px;font-size:16px;font-weight:600;border-radius:12px}
         <label class="fl"><span>When to use it</span><textarea id="pSit" placeholder="The situation or requirements. e.g. We're ahead late in teleop and their best scorer cycles along the far wall."></textarea></label>
         <label class="fl"><span>What to do</span><textarea id="pNotes" placeholder="Who does what, call-outs for the drive team, what to watch for…"></textarea></label>
         <label class="fl"><span>Buzzwords</span><input id="pTags" placeholder="defense, steal, far side" autocomplete="off"><small>Separate with commas. Search finds plays by these words.</small></label>
-        <label class="fl"><span>Show an auto on the field</span><select id="pAuto"></select><small>Draws a path from the Auto builder tab under your drawing.</small></label>
+        <label class="fl"><span>Show an auto on the field</span><select id="pAuto"></select><small>Draws an auto that programming built under your drawing.</small></label>
         <div class="hintbox">Pick a tool, then draw on the field. <b>Move</b> drags things around; drag a robot's white dot to turn it. Add <b>steps</b> under the field to show how the play unfolds. Everything saves by itself.</div>
       </div>
     </div>
@@ -308,6 +305,91 @@ code{background:var(--panel2);border:1px solid var(--line);padding:0 4px;border-
   </div>
   <aside class="right" id="right"></aside>
 </main>
+<style>
+.modal{position:fixed;inset:0;background:rgba(5,10,20,.55);display:grid;place-items:center;z-index:15;padding:16px}
+.mbox{background:var(--bg);color:var(--text);border-radius:16px;padding:22px;width:min(680px,100%);max-height:90vh;overflow:auto;box-shadow:0 20px 60px rgba(0,0,0,.35);display:flex;flex-direction:column;gap:10px}
+.mbox h2{font:800 28px/1.1 var(--hd);margin:0}
+.mbox p{margin:0;color:var(--muted);font-size:14.5px}
+.mbox textarea{min-height:170px;font:12.5px ui-monospace,Consolas,monospace;resize:vertical}
+.mbox .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.mbox .grow{flex:1}
+.impit{display:flex;flex-direction:column;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+#impFound{display:flex;flex-direction:column;gap:6px}
+#impErr{color:var(--danger);font-size:14px}
+.mbox ul{margin:0;padding-left:18px;color:var(--muted);font-size:14px}
+</style>
+<style>
+/* plain overrides */
+:root{--hd:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:14px}
+button{border-radius:5px;font-weight:400}
+#top{background:var(--panel);color:var(--text);border-bottom:1px solid var(--line);height:50px}
+#top .brand{font:600 17px/1 system-ui,sans-serif}
+#nav{background:none;border:none}
+#nav button{font-weight:500;padding:6px 12px;color:var(--muted)}
+#nav button.on{background:var(--bg);color:var(--text);border:1px solid var(--line)}
+.pill{background:none;padding:4px 8px;color:var(--muted)}
+.rolechip{font-size:13px;padding:4px 10px}
+.folders h2{font:600 12px/1 system-ui,sans-serif;text-transform:none}
+.pbhead h1{font:600 24px/1.2 system-ui,sans-serif}
+.search input{font-size:14px;padding:8px 10px 8px 34px;border-radius:5px}
+button.big{padding:8px 14px;font-size:14px;border-radius:5px}
+.chip{border-radius:5px;font-weight:500;padding:4px 10px}
+.pcard{border-radius:6px;transition:none}
+.pcard:hover{transform:none;box-shadow:none;border-color:var(--accent)}
+.pcard h3{font:600 16px/1.3 system-ui,sans-serif}
+.ph{border-radius:3px;font-weight:600}
+.emptyState{border-radius:6px;border-width:1px;padding:36px 20px}
+.emptyState h2,.mbox h2{font:600 20px/1.2 system-ui,sans-serif}
+.edtop .title-in{font:600 20px/1.2 system-ui,sans-serif}
+.tools button{padding:6px 10px;background:var(--bg)}
+.boardwrap{border-radius:6px}
+.fl>span{font:600 13px/1.2 system-ui,sans-serif}
+.hintbox{font-size:13px}
+.sh{font:600 13px/1.2 system-ui,sans-serif}
+.tabs button{font-size:13px}
+.mbox{border-radius:8px}
+#toast{border-radius:6px;font-size:14px}
+.role .rolebox{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:22px;width:min(520px,100%);display:flex;flex-direction:column;gap:12px}
+.rolebox h2{font:600 20px/1.2 system-ui,sans-serif;margin:0}
+.rolebox p{margin:0;color:var(--muted)}
+.rolecards{display:flex;flex-direction:column;gap:8px}
+.rolecard{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;white-space:normal;padding:12px 14px;background:var(--panel)}
+.rolecard:hover,.rolecard:focus-visible{border-color:var(--accent);background:var(--selBg)}
+.rc-t{font-weight:600;font-size:15px}
+.rc-d{color:var(--muted);font-size:13px}
+.rolecard.last .rc-t::after{content:" (last used)";font-weight:400;color:var(--muted);font-size:13px}
+</style>
+<div id="roleModal" class="modal role" hidden>
+  <div class="rolebox" role="dialog" aria-labelledby="roleTitle">
+    <h2 id="roleTitle">What are you working on?</h2>
+    <p>You can switch later with the button in the top bar.</p>
+    <div class="rolecards">
+      <button class="rolecard" data-role="strategy">
+        <span class="rc-t">Strategy</span>
+        <span class="rc-d">Make plays for matches, draw them on the field, sort them into folders and look them up fast.</span>
+      </button>
+      <button class="rolecard" data-role="programming">
+        <span class="rc-t">Programming</span>
+        <span class="rc-d">Build and time autos, paste in Choreo or PathPlanner paths, plus everything strategy can do.</span>
+      </button>
+    </div>
+    <label class="chk"><input type="checkbox" id="roleRemember"> Don't ask again on this device</label>
+  </div>
+</div>
+<div id="impModal" class="modal" hidden>
+  <div class="mbox" role="dialog" aria-labelledby="impTitle">
+    <h2 id="impTitle">Import from Choreo or PathPlanner</h2>
+    <p>Paste a file from your robot code, or choose several files at once. You'll find them here in the robot project:</p>
+    <ul><li><b>Choreo:</b> <code>src/main/deploy/choreo/</code> → <code>.traj</code> files</li>
+      <li><b>PathPlanner:</b> <code>src/main/deploy/pathplanner/paths/</code> → <code>.path</code>, and <code>…/autos/</code> → <code>.auto</code></li></ul>
+    <textarea id="impText" placeholder="Open the file in VS Code, select all (Ctrl+A), copy, and paste it here." spellcheck="false"></textarea>
+    <div class="row"><button id="impFiles">Choose files…</button><input type="file" id="impFileIn" multiple accept=".traj,.path,.auto,.chor,.json" hidden><span class="muted" style="font-size:13px">or drop them here. For a PathPlanner auto, pick the .auto and its .path files together.</span></div>
+    <div id="impErr"></div>
+    <div id="impFound"></div>
+    <div class="row"><label class="muted" style="display:flex;gap:6px;align-items:center">Put paths in <select id="impWhere"><option value="cur">this auto, at the end</option><option value="new">a new auto</option></select></label><span class="grow"></span><button id="impCancel">Cancel</button><button id="impGo" class="primary" disabled>Import</button></div>
+  </div>
+</div>
 <div id="toast"></div>
 
 <script>
@@ -478,6 +560,12 @@ function profile(L, v, a) {
   return { T: 2 * ta + tc, L, a, ta, tc, vp };
 }
 function posAt(p, t) {
+  if (p.traj) {
+    const s = p.s, tt = t + p.t0; if (!s.length) return 0;
+    if (tt <= s[0].t) return 0; if (tt >= s[s.length - 1].t) return s[s.length - 1].d;
+    let lo = 0, hi = s.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (s[m].t < tt) lo = m; else hi = m; }
+    const A = s[lo], B = s[hi]; return A.d + (B.d - A.d) * ((tt - A.t) / Math.max(B.t - A.t, 1e-9));
+  }
   if (t <= 0) return 0; if (t >= p.T) return p.L;
   if (t < p.ta) return 0.5 * p.a * t * t;
   const da = 0.5 * p.a * p.ta * p.ta;
@@ -498,6 +586,20 @@ function resolveAuto(a) {
   let prev = null;
   for (const st of a.steps) {
     if (st.type !== 'path') { out.push({ st }); continue; }
+    if (st.traj && Array.isArray(st.traj.samples) && st.traj.samples.length) {
+      const sm = []; let d = 0, last = null, vp = 0;
+      for (const q of st.traj.samples) {
+        const o = { t: num(q[0]), x: num(q[1]), y: num(q[2]), h: num(q[3]), d };
+        if (last) { const ds = Math.hypot(o.x - last.x, o.y - last.y); d += ds; o.d = d; const dt = o.t - last.t; if (dt > 1e-4) vp = Math.max(vp, ds / dt); }
+        sm.push(o); last = o;
+      }
+      const A = sm[0], Z = sm[sm.length - 1];
+      const mk = (q, i) => ({ x: q.x, y: q.y, h: q.h, fixed: true, err: {}, i: -1, src: { st, i: -1, pose: null } });
+      const pts = sm.length > 1 ? [mk(A), mk(Z)] : [mk(A)];
+      out.push({ st, pts, geo: { s: sm, len: d }, prof: { T: Math.max(0, Z.t - A.t), L: d, traj: true, s: sm, t0: A.t, vp }, warn: '' });
+      prev = { x: Z.x, y: Z.y, h: Z.h, src: pts[pts.length - 1].src };
+      continue;
+    }
     const pts = []; let warn = '';
     if (st.linkStart) {
       if (prev) pts.push({ x: prev.x, y: prev.y, h: prev.h, linked: true, src: prev.src, err: {} });
@@ -652,12 +754,15 @@ function drawAuto(a, active, alpha) {
     }
     for (const p of r.pts) {
       const [X, Y] = f2s(p.x, p.y), isSel = selStep && !p.linked && p.i === ui.wp;
-      if (selStep && !p.linked) {
+      if (selStep && !p.linked && !p.fixed) {
         const hx = X + Math.cos(rad(p.h)) * HL, hy = Y - Math.sin(rad(p.h)) * HL;
         ctx.strokeStyle = col; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(X, Y); ctx.lineTo(hx, hy); ctx.stroke();
         ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(hx, hy, 4.5, 0, 7); ctx.fill();
       }
-      if (p.linked) {
+      if (p.fixed && !p.linked) {
+        const z = selStep ? 6 : 5; ctx.fillStyle = col; ctx.fillRect(X - z, Y - z, 2 * z, 2 * z);
+        ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.lineWidth = 1.5; ctx.strokeRect(X - z, Y - z, 2 * z, 2 * z);
+      } else if (p.linked) {
         ctx.fillStyle = '#0e1116'; ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.beginPath();
         ctx.moveTo(X, Y - 7); ctx.lineTo(X + 7, Y); ctx.lineTo(X, Y + 7); ctx.lineTo(X - 7, Y); ctx.closePath(); ctx.fill(); ctx.stroke();
       } else {
@@ -665,6 +770,13 @@ function drawAuto(a, active, alpha) {
         ctx.strokeStyle = isSel ? '#fff' : 'rgba(0,0,0,.6)'; ctx.lineWidth = isSel ? 2.5 : 1.5; ctx.stroke();
         if (p.src.pose) { ctx.fillStyle = '#0e1116'; ctx.beginPath(); ctx.arc(X, Y, 2.2, 0, 7); ctx.fill(); }
         if (p.err.x || p.err.y || p.err.h) { ctx.strokeStyle = '#ff5d5d'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(X, Y, 11, 0, 7); ctx.stroke(); }
+      }
+    }
+    if (active && r.st.traj && (r.st.traj.markers || []).length) {
+      for (const m of r.st.traj.markers) {
+        const q = sampleAt(s, posAt(r.prof, m.t)); if (!q) continue; const [X, Y] = f2s(q.x, q.y);
+        ctx.fillStyle = '#fff'; ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(X, Y - 6); ctx.lineTo(X + 6, Y); ctx.lineTo(X, Y + 6); ctx.lineTo(X - 6, Y); ctx.closePath(); ctx.fill(); ctx.stroke();
+        if (selStep) { ctx.font = '600 11px system-ui,sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.strokeText(m.name, X + 9, Y); ctx.fillStyle = '#fff'; ctx.fillText(m.name, X + 9, Y); }
       }
     }
     if (active && r.pts.length) {
@@ -709,7 +821,7 @@ function hit(X, Y) {
   for (const r of c.res) {
     if (!r.pts || r.st.id !== ui.stepId) continue;
     for (const p of r.pts) {
-      if (p.linked) continue;
+      if (p.linked || p.fixed) continue;
       const [px, py] = f2s(p.x, p.y), hx = px + Math.cos(rad(p.h)) * HL, hy = py - Math.sin(rad(p.h)) * HL;
       if (Math.hypot(X - hx, Y - hy) < 8) return { kind: 'h', p, r };
     }
@@ -746,7 +858,8 @@ cv.addEventListener('mousedown', e => {
   const h = hit(X, Y);
   if (h) {
     const src = h.p.src;
-    selectWp(src.st.id, src.i);
+    selectWp(src.st.id, src.i < 0 ? null : src.i);
+    if (src.i < 0) return;
     ui.drag = { kind: h.kind, src, snap: snap(), moved: false };
     return;
   }
@@ -789,6 +902,7 @@ cv.addEventListener('dblclick', e => { const { X, Y } = mpos(e); if (!hit(X, Y) 
 cv.addEventListener('contextmenu', e => {
   e.preventDefault(); const { X, Y } = mpos(e), h = hit(X, Y);
   if (!h || h.kind !== 'w') return;
+  if (h.p.src.i < 0) { toast('Imported paths can’t be edited point by point. Use “Convert to waypoints” first.'); return; }
   if (h.p.linked) { toast('This point comes from the end of the previous path. Turn off linking to remove it.'); return; }
   deleteWp(h.p.src.st, h.p.src.i);
 });
@@ -802,6 +916,8 @@ cv.addEventListener('wheel', e => {
 function addWpAt(f) {
   const st = curStep();
   if (!st || st.type !== 'path') { toast('Select a path step first (or add one with + Path).'); return; }
+  if (st.traj) { toast('This path was imported. Use “Convert to waypoints” to edit it here.'); return; }
+  delete st.placeholder;
   pushUndo();
   const r = resOf(st), ref = r && (r.pts.find(p => !p.linked && p.i === ui.wp) || r.pts[r.pts.length - 1]);
   const w = mkWp(r3(snapV(f.x)), r3(snapV(f.y)), ref ? r1(normA(ref.h)) : 0);
@@ -826,6 +942,11 @@ function insertAfter(st, i) {
   ui.wp = i + 1; commit();
 }
 function transformPath(st, fx, fy, fh) {
+  if (st.traj) {
+    pushUndo(); const W = num(S.field.w), H = num(S.field.h);
+    st.traj.samples = st.traj.samples.map(q => [q[0], +(fx ? W - q[1] : q[1]).toFixed(3), +(fy ? H - q[2] : q[2]).toFixed(3), +normA(fh(q[3])).toFixed(1)]);
+    commit(); return;
+  }
   pushUndo(); let pinned = 0;
   const W = num(S.field.w), H = num(S.field.h);
   for (const w of st.waypoints) {
@@ -905,7 +1026,7 @@ const ACT = {
   insWp(_, i) { insertAfter(curStep(), i); },
   delWp(_, i) { deleteWp(curStep(), i); },
   addWp() { const st = curStep(); insertAfter(st, st.waypoints.length - 1); },
-  revPath() { pushUndo(); curStep().waypoints.reverse(); ui.wp = null; commit(); },
+  revPath() { if (curStep().traj) { toast('Imported paths can’t be reversed here.'); return; } pushUndo(); curStep().waypoints.reverse(); ui.wp = null; commit(); },
   mirPath() { transformPath(curStep(), true, false, mirH); },
   rotPath() { transformPath(curStep(), true, true, rotH); },
   tab(id) { ui.tab = id; renderRight(); },
@@ -1066,7 +1187,9 @@ function renderLeft() {
   if (!a.steps.length) h += `<div class="empty">No steps yet. Add a path below.</div>`;
   a.steps.forEach((st, i) => {
     const r = c.res[i]; let info;
-    if (st.type === 'path') info = `${r.pts.length} pts · ${fmt(r.geo.len, 2)} m · ${fmt(r.prof.T, 2)} s${st.linkStart ? ' · 🔗' : ''}`;
+    if (st.type === 'path' && st.traj) info = `${esc(st.traj.src)} · ${fmt(r.geo.len, 2)} m · ${fmt(r.prof.T, 2)} s`;
+    else if (st.type === 'path' && st.placeholder && !st.waypoints.length) info = `<span style="color:var(--warn)">Waiting for this path file. Use Import.</span>`;
+    else if (st.type === 'path') info = `${r.pts.length} pts · ${fmt(r.geo.len, 2)} m · ${fmt(r.prof.T, 2)} s${st.linkStart ? ' · 🔗' : ''}`;
     else if (st.type === 'wait') info = `${fmt(num(st.sec), 2)} s`;
     else info = `Command · ${fmt(num(st.sec), 2)} s`;
     const col = st.type === 'path' ? st.color : st.type === 'wait' ? '#6b778a' : '#b48cff';
@@ -1078,6 +1201,7 @@ function renderLeft() {
   h += `</div><div class="fld" style="margin-top:10px"><label>Where new steps go</label>
     <select id="insPos"><option value="end">At the end</option><option value="before">Before selected step</option><option value="after">After selected step</option></select></div>
     <div class="row" style="margin-top:0"><button data-a="addPath">+ Path</button><button data-a="addWait">+ Wait</button><button data-a="addCmd">+ Command</button></div>
+    <button data-a="openImport" class="primary" style="width:100%;margin-top:8px">⇩ Import Choreo / PathPlanner</button>
     <p class="hint" style="margin:8px 0 0">New paths automatically start where the previous path ends. Drag ⋮⋮ to reorder.</p></section>`;
   const sc = $('#left').scrollTop; $('#left').innerHTML = h; $('#left').scrollTop = sc;
   $('#insPos').value = ui.ins;
@@ -1095,6 +1219,7 @@ function stepPanel() {
   if (!st) return `<div class="empty">Select a step in the sequence on the left, or add a path.</div>`;
   const r = resOf(st);
   if (st.type === 'wait') return `<div class="sh">Wait</div><div class="fld"><label>Seconds</label><input type="number" step="0.1" min="0" data-o="step" data-k="sec" data-t="num" value="${esc(st.sec)}"></div><p class="hint">The robot holds its last position for this long.</p>`;
+  if (st.traj) return trajPanel(st, r);
   if (st.type === 'command') return `<div class="sh">Command</div><div class="fld"><label>Name</label><input data-o="step" data-k="name" value="${esc(st.name)}"></div><div class="fld"><label>Duration (s)</label><input type="number" step="0.1" min="0" data-o="step" data-k="sec" data-t="num" value="${esc(st.sec)}"></div><p class="hint">Marks an action like intake or shoot. The robot stays still for the duration. Use 0 for an instant event.</p>`;
   const poses = S.vars.filter(v => v.type === 'pose');
   let h = `<div class="sh">Path</div>
@@ -1197,6 +1322,198 @@ function fieldPanel() {
     <p class="hint">Everything saves by itself. Use Back up to save a .json of everything (plays, autos and backgrounds), and Restore to load one. The CSV samples the selected auto every 20 ms: time, x, y, heading.</p>`;
   return h;
 }
+
+
+/* ============================== import: Choreo / PathPlanner ============================== */
+const IMP = { paste: [], files: [], err: '' };
+function tAtDist(p, d) {
+  if (p.L <= 0) return 0;
+  const da = 0.5 * p.a * p.ta * p.ta;
+  if (d <= da) return Math.sqrt(2 * d / p.a);
+  if (d <= p.L - da) return p.ta + (d - da) / Math.max(p.vp, 1e-6);
+  return p.T - Math.sqrt(Math.max(0, 2 * (p.L - d) / p.a));
+}
+function capSamples(arr, max = 400) {
+  if (arr.length <= max) return arr;
+  const out = []; for (let i = 0; i < max; i++) out.push(arr[Math.round(i * (arr.length - 1) / (max - 1))]); return out;
+}
+const rs = q => [+q[0].toFixed(3), +q[1].toFixed(3), +q[2].toFixed(3), +(+q[3]).toFixed(1)];
+const valOf = v => (v && typeof v === 'object') ? num(v.val ?? v.value, 0) : num(v, 0);
+function choreoTraj(o, name) {
+  if (!o || typeof o !== 'object') return null;
+  const smp = (o.trajectory && Array.isArray(o.trajectory.samples) && o.trajectory.samples) || (Array.isArray(o.samples) && o.samples) || (Array.isArray(o.trajectory) && o.trajectory);
+  if (smp && smp.length && smp[0] && 'x' in smp[0]) {
+    let samples = smp.map(q => [num(q.t ?? q.timestamp), num(q.x), num(q.y), deg(num(q.heading))]);
+    const t0 = samples[0][0]; samples = samples.map(q => [q[0] - t0, q[1], q[2], q[3]]);
+    const wpT = (o.trajectory && Array.isArray(o.trajectory.waypoints)) ? o.trajectory.waypoints.map(Number) : [];
+    const markers = [];
+    for (const ev of (Array.isArray(o.events) ? o.events : [])) {
+      const f = ev.from || {};
+      const base = Number.isFinite(+f.targetTimestamp) ? +f.targetTimestamp : (wpT[f.target] ?? 0);
+      markers.push({ name: String(ev.name || ev.event?.data?.name || 'Event').slice(0, 30), t: +(base + valOf(f.offset) - t0).toFixed(3) });
+    }
+    for (const m of (Array.isArray(o.eventMarkers) ? o.eventMarkers : [])) markers.push({ name: String(m.name || m.command?.data?.name || 'Event').slice(0, 30), t: +(num(m.timestamp) - t0).toFixed(3) });
+    return { kind: 'path', name, src: 'Choreo', samples: capSamples(samples).map(rs), markers };
+  }
+  const wps = (o.params && o.params.waypoints) || (o.snapshot && o.snapshot.waypoints) || (Array.isArray(o.waypoints) ? o.waypoints : null);
+  if (Array.isArray(wps) && wps.length && wps[0] && 'x' in wps[0]) {
+    return { kind: 'path', name, src: 'Choreo', note: 'not generated yet, imported as waypoints',
+      waypoints: wps.map(w => mkWp(r3(valOf(w.x)), r3(valOf(w.y)), r1(normA(deg(valOf(w.heading)))))) };
+  }
+  return null;
+}
+function ppPath(o, name) {
+  const W = o.waypoints; if (W.length < 2) throw new Error(`PathPlanner path “${name}” needs at least 2 waypoints.`);
+  const pts = [];
+  for (let i = 0; i < W.length - 1; i++) {
+    const a = W[i].anchor, b = W[i + 1].anchor, c1 = W[i].nextControl || a, c2 = W[i + 1].prevControl || b, N = 30;
+    for (let k = i ? 1 : 0; k <= N; k++) {
+      const t = k / N, u = 1 - t, B = (p0, p1, p2, p3) => u * u * u * p0 + 3 * u * u * t * p1 + 3 * u * t * t * p2 + t * t * t * p3;
+      pts.push({ x: B(num(a.x), num(c1.x), num(c2.x), num(b.x)), y: B(num(a.y), num(c1.y), num(c2.y), num(b.y)), u: i + t });
+    }
+  }
+  const startRot = num(o.idealStartingState?.rotation ?? o.previewStartingState?.rotation, 0), endRot = num(o.goalEndState?.rotation, 0);
+  const rt = [{ u: 0, h: startRot }, ...(o.rotationTargets || []).map(r => ({ u: num(r.waypointRelativePos), h: num(r.rotationDegrees ?? r.rotation) })), { u: W.length - 1, h: endRot }].sort((a, b) => a.u - b.u);
+  const headAt = u => { for (let j = 0; j < rt.length - 1; j++) if (u <= rt[j + 1].u) { const A = rt[j], Bq = rt[j + 1]; return lerpAngle(A.h, Bq.h, Bq.u > A.u ? (u - A.u) / (Bq.u - A.u) : 1); } return endRot; };
+  let d = 0; pts.forEach((p, i) => { if (i) d += Math.hypot(p.x - pts[i - 1].x, p.y - pts[i - 1].y); p.d = d; });
+  const gc = o.globalConstraints || {};
+  const prof = profile(d, num(gc.maxVelocity, 3), num(gc.maxAcceleration, 3));
+  const samples = pts.map(p => [tAtDist(prof, p.d), p.x, p.y, headAt(p.u)]);
+  const tAtU = u => { const p = pts.find(q => q.u >= u) || pts[pts.length - 1]; return tAtDist(prof, p.d); };
+  const markers = (o.eventMarkers || []).map(m => ({ name: String(m.name || m.command?.data?.name || 'Event').slice(0, 30), t: +tAtU(num(m.waypointRelativePos)).toFixed(3) }));
+  return { kind: 'path', name, src: 'PathPlanner', samples: capSamples(samples).map(rs), markers };
+}
+function flattenPP(cmd, parallel = false, out = []) {
+  if (!cmd || typeof cmd !== 'object') return out;
+  const d = cmd.data || {};
+  if (cmd.type === 'path' && d.pathName) out.push({ type: 'path', name: String(d.pathName) });
+  else if (cmd.type === 'named' && d.name) out.push({ type: 'named', name: String(d.name), parallel });
+  else if (cmd.type === 'wait') out.push({ type: 'wait', sec: num(d.waitTime, 0) });
+  else if (Array.isArray(d.commands)) { const par = cmd.type !== 'sequential'; d.commands.forEach(c => flattenPP(c, parallel || par, out)); }
+  return out;
+}
+function parseImport(text, fname) {
+  let o; try { o = JSON.parse(text); } catch (e) { throw new Error('That isn’t valid JSON. Copy the whole file, from the first { to the last }.'); }
+  const base = (fname || '').replace(/\.[^.]+$/, '');
+  if (o && o.command && o.command.type) return [{ kind: 'ppauto', name: base || 'PathPlanner auto', src: 'PathPlanner', cmds: flattenPP(o.command) }];
+  if (o && Array.isArray(o.waypoints) && o.waypoints[0] && o.waypoints[0].anchor) return [ppPath(o, base || 'PathPlanner path')];
+  if (o && o.paths && typeof o.paths === 'object' && !Array.isArray(o.paths)) {
+    const list = Object.entries(o.paths).map(([n, p]) => choreoTraj(p, n)).filter(Boolean);
+    if (list.length) return list;
+  }
+  const t = choreoTraj(o, String(o && o.name || base || 'Choreo path'));
+  if (t) return [t];
+  throw new Error('Couldn’t tell what this is. Paste a Choreo .traj file, or a PathPlanner .path or .auto file.');
+}
+function impItems() { return [...IMP.paste, ...IMP.files]; }
+function renderImpFound() {
+  const items = impItems();
+  $('#impErr').textContent = IMP.err;
+  $('#impFound').innerHTML = items.map(it => {
+    let info;
+    if (it.kind === 'ppauto') info = `PathPlanner auto · ${it.cmds.length} step${it.cmds.length === 1 ? '' : 's'} (${it.cmds.filter(c => c.type === 'path').map(c => esc(c.name)).join(', ') || 'no paths'})`;
+    else if (it.samples) { const T = it.samples[it.samples.length - 1][0]; info = `${it.src} path · ${fmt(T, 2)} s${it.markers.length ? ` · ${it.markers.length} event${it.markers.length === 1 ? '' : 's'}` : ''}`; }
+    else info = `${it.src} path · ${it.waypoints.length} waypoints${it.note ? ' (' + it.note + ')' : ''}`;
+    return `<div class="impit"><b>${esc(it.name)}</b><span class="muted">${info}</span></div>`;
+  }).join('');
+  $('#impGo').disabled = !items.length;
+  $('#impGo').textContent = items.length > 1 ? `Import ${items.length} items` : 'Import';
+}
+function openImport() {
+  IMP.paste = []; IMP.files = []; IMP.err = '';
+  $('#impText').value = ''; $('#impWhere').value = 'cur'; renderImpFound();
+  $('#impModal').hidden = false; setTimeout(() => $('#impText').focus(), 30);
+}
+function closeImport() { $('#impModal').hidden = true; }
+let impT;
+$('#impText').addEventListener('input', () => {
+  clearTimeout(impT);
+  impT = setTimeout(() => {
+    const v = $('#impText').value.trim(); IMP.err = ''; IMP.paste = [];
+    if (v) { try { IMP.paste = parseImport(v, ''); } catch (e) { IMP.err = e.message; } }
+    renderImpFound();
+  }, 250);
+});
+async function readImpFiles(files) {
+  for (const f of [...files]) {
+    try { IMP.files.push(...parseImport(await f.text(), f.name)); IMP.err = ''; }
+    catch (e) { IMP.err = `${f.name}: ${e.message}`; }
+  }
+  renderImpFound();
+}
+$('#impFiles').onclick = () => $('#impFileIn').click();
+$('#impFileIn').onchange = e => { readImpFiles(e.target.files); e.target.value = ''; };
+$('#impModal').addEventListener('dragover', e => e.preventDefault());
+$('#impModal').addEventListener('drop', e => { e.preventDefault(); if (e.dataTransfer.files.length) readImpFiles(e.dataTransfer.files); });
+$('#impCancel').onclick = closeImport;
+$('#impModal').addEventListener('click', e => { if (e.target.id === 'impModal') closeImport(); });
+$('#impModal').addEventListener('keydown', e => { if (e.key === 'Escape') closeImport(); });
+
+function nextPathColor(a) { return COLORS[a.steps.filter(s => s.type === 'path').length % COLORS.length]; }
+function fillStep(st, it) {
+  delete st.placeholder;
+  if (it.samples) { st.traj = { src: it.src, samples: it.samples, markers: it.markers || [] }; st.waypoints = []; }
+  else { delete st.traj; st.waypoints = clone(it.waypoints); }
+  st.linkStart = false;
+}
+function stepFrom(it, a) { const st = { id: uid(), type: 'path', name: it.name, color: nextPathColor(a), linkStart: false, maxV: '', waypoints: [] }; fillStep(st, it); return st; }
+$('#impGo').onclick = () => {
+  const items = impItems(); if (!items.length) return;
+  pushUndo();
+  const paths = items.filter(i => i.kind === 'path'), autos = items.filter(i => i.kind === 'ppauto');
+  const byName = new Map(paths.map(p => [p.name, p])), used = new Set();
+  let filled = 0, missing = new Set(), target = null;
+  for (const a of S.autos) for (const st of a.steps) if (st.type === 'path' && st.placeholder && byName.has(st.name)) { fillStep(st, byName.get(st.name)); used.add(st.name); filled++; }
+  for (const au of autos) {
+    const a = blankAuto(au.name); a.robotId = curAuto().robotId || a.robotId;
+    for (const c of au.cmds) {
+      if (c.type === 'path') {
+        const it = byName.get(c.name);
+        if (it) { a.steps.push(stepFrom(it, a)); used.add(c.name); continue; }
+        let found = null;
+        for (const o of S.autos) for (const st of o.steps) if (!found && st.type === 'path' && st.name === c.name && !st.placeholder) found = st;
+        if (found) { const cp = clone(found); cp.id = uid(); cp.linkStart = false; a.steps.push(cp); }
+        else { a.steps.push({ id: uid(), type: 'path', name: c.name, color: nextPathColor(a), linkStart: false, maxV: '', waypoints: [], placeholder: true }); missing.add(c.name); }
+      } else if (c.type === 'named') a.steps.push({ id: uid(), type: 'command', name: c.name, sec: c.parallel ? 0 : 0.5 });
+      else a.steps.push({ id: uid(), type: 'wait', sec: c.sec });
+    }
+    S.autos.push(a); target = a;
+  }
+  const rest = paths.filter(p => !used.has(p.name));
+  if (rest.length) {
+    if (!target) { if ($('#impWhere').value === 'new') { target = blankAuto(rest[0].name); target.robotId = curAuto().robotId || target.robotId; S.autos.push(target); } else target = curAuto(); }
+    for (const it of rest) target.steps.push(stepFrom(it, target));
+  }
+  target = target || curAuto();
+  ui.autoId = target.id; ui.stepId = target.steps[target.steps.length - 1]?.id || null; ui.wp = null; ui.tab = 'step';
+  closeImport(); fixSel(); commit();
+  const msg = [];
+  if (rest.length || autos.length) msg.push(`Imported into “${target.name}”.`);
+  if (filled) msg.push(`Filled ${filled} waiting path${filled === 1 ? '' : 's'}.`);
+  if (missing.size) msg.push(`Still need: ${[...missing].join(', ')}. Import those .path files next.`);
+  toast(msg.join(' ') || 'Imported.');
+};
+function trajPanel(st, r) {
+  const t = st.traj, a = curAuto();
+  return `<div class="sh">Imported path <span class="badge">${esc(t.src)}</span></div>
+    <div class="fld"><label>Name</label><input data-o="step" data-k="name" value="${esc(st.name)}"></div>
+    <div class="fld"><label>Color</label><input type="color" data-o="step" data-k="color" value="${esc(st.color)}"></div>
+    <div class="stats"><span>Length <b>${fmt(r.geo.len)} m</b></span><span>Time <b>${fmt(r.prof.T)} s</b></span><span>Peak <b>${fmt(r.prof.vp, 1)} m/s</b></span></div>
+    <p class="hint">This is the exact path and timing from ${esc(t.src)}${t.src === 'PathPlanner' ? ' (timing estimated from the path’s max speed and acceleration)' : ''}. It plays back as-is, so it can’t be edited point by point here. Change it in ${esc(t.src)} and import it again, or convert it to waypoints you can edit.</p>
+    ${t.markers.length ? `<div class="sh" style="margin-top:12px">Events</div>${t.markers.map(m => `<div class="row" style="margin-top:2px"><span class="badge num">${fmt(m.t, 2)} s</span>${esc(m.name)}</div>`).join('')}` : ''}
+    <div class="row" style="margin-top:14px"><button data-a="mirPath">Mirror</button><button data-a="rotPath">Rotate 180°</button><button data-a="convTraj">Convert to waypoints</button><button data-a="reimport">Replace with new file…</button></div>`;
+}
+Object.assign(ACT, {
+  openImport() { openImport(); },
+  reimport() { openImport(); $('#impWhere').value = 'cur'; toast(`Import a path named “${curStep().name}” to replace it, or rename this step to match.`); curStep().placeholder = true; save(); },
+  convTraj() {
+    const st = curStep(), r = resOf(st); if (!st.traj || !r) return;
+    pushUndo();
+    const L = r.geo.len, n = clamp(Math.round(L / 1.2), 1, 12);
+    st.waypoints = []; for (let k = 0; k <= n; k++) { const p = sampleAt(r.geo.s, L * k / n); st.waypoints.push(mkWp(r3(p.x), r3(p.y), r1(normA(p.h)))); }
+    delete st.traj; ui.wp = null; commit(); toast('Converted. The shape may shift slightly; drag waypoints to fine-tune.');
+  }
+});
 
 /* ============================== header, timeline, files ============================== */
 function syncBgSel() {
@@ -1346,9 +1663,9 @@ function renderCards() {
   const list = visiblePlays();
   $('#countNote').textContent = pb.q ? `${list.length} match${list.length === 1 ? '' : 'es'} for “${pb.q}”` : '';
   if (!Object.keys(P.plays).length) {
-    $('#cards').innerHTML = `<div class="emptyState" style="grid-column:1/-1">${fieldSvg()}<h2>Start your playbook</h2>
-      <p>A play is a drawing of what the robots do, plus when to use it. Make one for each maneuver your drive team keeps calling, from auto routines to teleop defense to endgame climbs.</p>
-      <button class="primary big" id="emptyNew">+ Make your first play</button></div>`;
+    $('#cards').innerHTML = `<div class="emptyState" style="grid-column:1/-1"><h2>No plays yet</h2>
+      <p>A play is a drawing of what the robots do and a note on when to use it.</p>
+      <button class="primary big" id="emptyNew">+ New play</button></div>`;
     return;
   }
   if (!list.length) { $('#cards').innerHTML = `<div class="emptyState" style="grid-column:1/-1"><h2>No plays found</h2><p>Try another word, or pick “All plays” and “Every phase”.</p></div>`; return; }
@@ -1503,8 +1820,8 @@ $('#delPlay').onclick = () => {
 
 /* ---------- tools ---------- */
 const TOOLS = [
-  ['move', 'Move', '✥'], ['pen', 'Draw', '✎'], ['arrow', 'Arrow', '➜'], ['zone', 'Zone', '▭'],
-  ['robot-us', 'Our robot'], ['robot-ally', 'Partner'], ['robot-opp', 'Opponent'], ['text', 'Text', 'T'], ['erase', 'Eraser', '⌫']
+  ['move', 'Move', ''], ['pen', 'Draw', ''], ['arrow', 'Arrow', ''], ['zone', 'Zone', ''],
+  ['robot-us', 'Our robot'], ['robot-ally', 'Partner'], ['robot-opp', 'Opponent'], ['text', 'Text', ''], ['erase', 'Eraser', '']
 ];
 function sideColor(side, p) {
   const al = (p && p.alliance) || 'blue';
@@ -1513,7 +1830,7 @@ function sideColor(side, p) {
 function renderTools() {
   const p = curPlay();
   $('#tools').innerHTML = TOOLS.map(([k, n, ic]) => {
-    const icon = k.startsWith('robot') ? `<span class="dot" style="background:${sideColor(k.slice(6), p)}"></span>` : `<span aria-hidden="true">${ic}</span>`;
+    const icon = k.startsWith('robot') ? `<span class="dot" style="background:${sideColor(k.slice(6), p)}"></span>` : '';
     return (k === 'robot-us' || k === 'text' ? '<span class="sep"></span>' : '') + `<button data-tool="${k}" class="${B.tool === k ? 'on' : ''}">${icon}${n}</button>`;
   }).join('');
   const u = $('#bUndoB'), r = $('#bRedoB'); if (u) { u.disabled = !B.undo.length; r.disabled = !B.redo.length; }
@@ -1653,12 +1970,12 @@ function drawItem(it, p, sel) {
     drawRobot({ x: it.x, y: it.y, h: it.h }, R, 1, null);
     if (it.label) {
       const [X, Y] = f2s(it.x, it.y), fs = Math.max(9, Math.min(R.w, R.l) * ui.view.s * 0.42);
-      ctx.font = `700 ${fs}px "Barlow Semi Condensed",Barlow,sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.font = `700 ${fs}px system-ui,sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.75)'; ctx.strokeText(it.label, X, Y); ctx.fillStyle = '#fff'; ctx.fillText(it.label, X, Y);
     }
   } else if (it.t === 'text') {
     const [X, Y] = f2s(it.x, it.y), fs = Math.max(9, (it.s || 0.5) * ui.view.s);
-    ctx.font = `700 ${fs}px "Barlow Semi Condensed",Barlow,sans-serif`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.font = `700 ${fs}px system-ui,sans-serif`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
     ctx.lineWidth = Math.max(2, fs / 6); ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.strokeText(it.text || '', X, Y);
     ctx.fillStyle = it.c || '#fff'; ctx.fillText(it.text || '', X, Y);
     if (sel) { const w = ctx.measureText(it.text || '').width; ctx.strokeStyle = '#5b9cff'; ctx.lineWidth = 1.5; ctx.setLineDash([4, 3]); ctx.strokeRect(X - 4, Y - fs * 0.65, w + 8, fs * 1.3); }
@@ -1674,7 +1991,7 @@ function segDist(px, py, a, b) {
   const t = L ? clamp(((px - a[0]) * dx + (py - a[1]) * dy) / L, 0, 1) : 0;
   return Math.hypot(px - a[0] - t * dx, py - a[1] - t * dy);
 }
-function textWidthM(it) { bctx.save(); const fs = (it.s || 0.5) * B.view.s; bctx.font = `700 ${fs}px "Barlow Semi Condensed",sans-serif`; const w = bctx.measureText(it.text || '').width; bctx.restore(); return w / B.view.s; }
+function textWidthM(it) { bctx.save(); const fs = (it.s || 0.5) * B.view.s; bctx.font = `700 ${fs}px system-ui,sans-serif`; const w = bctx.measureText(it.text || '').width; bctx.restore(); return w / B.view.s; }
 function bHit(f) {
   const tol = 12 / B.view.s, items = curFrame().items;
   for (let i = items.length - 1; i >= 0; i--) {
@@ -1987,6 +2304,7 @@ function importProject(file) {
    NAV + BOOT
    ===================================================================== */
 function setView(v) {
+  if (ROLE !== 'programming') v = 'playbook';
   VIEW = v === 'auto' ? 'auto' : 'playbook';
   $('#viewPlaybook').hidden = VIEW !== 'playbook'; $('#viewAuto').hidden = VIEW !== 'auto';
   $$('#nav button').forEach(b => b.classList.toggle('on', b.dataset.view === VIEW));
@@ -2004,7 +2322,32 @@ syncBgSel();
 compute();
 renderAll();
 new ResizeObserver(resize).observe($('#stage'));
-setView(location.hash.slice(1) || 'playbook');
+let ROLE = lsGet('pb.role') === 'programming' ? 'programming' : (lsGet('pb.role') === 'strategy' ? 'strategy' : '');
+function applyRole() {
+  document.body.dataset.role = ROLE || 'none';
+  $('#nav').hidden = ROLE !== 'programming';
+  $('#roleBtn').textContent = (ROLE === 'programming' ? 'Programming' : 'Strategy') + ' ▾';
+  $('#roleBtn').hidden = !ROLE;
+}
+function openRole() {
+  $$('.rolecard').forEach(b => b.classList.toggle('last', b.dataset.role === ROLE));
+  $('#roleRemember').checked = lsGet('pb.roleRemember') === '1';
+  $('#roleModal').hidden = false;
+  setTimeout(() => $(`.rolecard[data-role="${ROLE || 'strategy'}"]`).focus(), 30);
+}
+$('#roleModal').addEventListener('click', e => {
+  const c = e.target.closest('.rolecard');
+  if (!c) { if (e.target.id === 'roleModal' && ROLE) $('#roleModal').hidden = true; return; }
+  ROLE = c.dataset.role; lsSet('pb.role', ROLE); lsSet('pb.roleRemember', $('#roleRemember').checked ? '1' : '0');
+  $('#roleModal').hidden = true; applyRole();
+  if (ROLE === 'programming') setView('auto'); else setView('playbook');
+});
+$('#roleModal').addEventListener('keydown', e => { if (e.key === 'Escape' && ROLE) $('#roleModal').hidden = true; });
+$('#roleBtn').onclick = openRole;
+
+applyRole();
+setView(location.hash.slice(1) || (ROLE === 'programming' ? 'auto' : 'playbook'));
+if (!ROLE || lsGet('pb.roleRemember') !== '1') openRole();
 setSync();
 initSync();
 
