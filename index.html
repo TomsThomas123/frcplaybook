@@ -180,9 +180,11 @@ button.big{padding:11px 18px;font-size:16px;font-weight:600;border-radius:12px}
         <div class="tools" id="tools"></div>
         <div class="toolsub" id="toolsub"></div>
         <div class="boardwrap" id="boardWrap"><canvas id="board"></canvas></div>
+        <div class="simbar" id="simbar" hidden><button id="simPlay">▶ Play</button><input type="range" id="simT" min="0" max="1" step="0.01" value="0" aria-label="Time"><span id="simLbl">0.0 / 0.0 s</span></div>
         <div class="frames" id="frames"></div>
       </div>
       <div class="details">
+        <div class="fl" id="cfgSummary" hidden></div>
         <label class="fl"><span>Folder</span><select id="pFolder"></select></label>
         <div class="fl"><span>Game phase</span><div class="seg" id="pPhase"><button data-v="Auto">Auto</button><button data-v="Teleop">Teleop</button><button data-v="Endgame">Endgame</button></div></div>
         <div class="fl"><span>Our alliance</span><div class="seg" id="pAlliance"><button data-v="blue">Blue</button><button data-v="red">Red</button></div><small>Sets the colors of partner and opponent robots.</small></div>
@@ -369,12 +371,50 @@ button.big{padding:8px 14px;font-size:14px;border-radius:5px}
         <span class="rc-t">Strategy</span>
         <span class="rc-d">Make plays for matches, draw them on the field, sort them into folders and look them up fast.</span>
       </button>
+      <button class="rolecard" data-role="advanced">
+        <span class="rc-t">Strategy advanced</span>
+        <span class="rc-d">Everything in Strategy, plus your robot's real size and speed, and moving robots pose to pose with timing, like Choreo.</span>
+      </button>
       <button class="rolecard" data-role="programming">
         <span class="rc-t">Programming</span>
-        <span class="rc-d">Build and time autos, paste in Choreo or PathPlanner paths, plus everything strategy can do.</span>
+        <span class="rc-d">Build and time autos and import Choreo or PathPlanner paths, plus everything in Strategy advanced.</span>
       </button>
     </div>
     <label class="chk"><input type="checkbox" id="roleRemember"> Don't ask again on this device</label>
+  </div>
+</div>
+<style>
+.simbar{display:flex;gap:8px;align-items:center}
+.simbar input{flex:1}
+#simLbl{font:12px ui-monospace,Consolas,monospace;min-width:90px;text-align:right;color:var(--muted)}
+.cfgbtn{margin-top:10px;width:100%;text-align:left}
+.cfggrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.cfggrid label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}
+.cfggrid input{color:var(--text)}
+.mbox h3{margin:6px 0 0;font-size:14px}
+#cfgSummary .sumrow{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+</style>
+<div id="cfgModal" class="modal" hidden>
+  <div class="mbox" role="dialog" aria-labelledby="cfgTitle">
+    <h2 id="cfgTitle">Robot constraints</h2>
+    <p>Saved for the whole team. Used for robot sizes on the field and for timing when robots move pose to pose. Sizes include bumpers.</p>
+    <h3>Our robot</h3>
+    <div class="cfggrid">
+      <label>Width (m)<input type="number" step="0.01" min="0.3" data-c="us.w"></label>
+      <label>Length (m)<input type="number" step="0.01" min="0.3" data-c="us.l"></label>
+      <label>Max speed (m/s)<input type="number" step="0.1" min="0.1" data-c="us.maxV"></label>
+      <label>Max acceleration (m/s²)<input type="number" step="0.1" min="0.1" data-c="us.maxA"></label>
+      <label>Max turn speed (°/s)<input type="number" step="10" min="10" data-c="us.maxW"></label>
+    </div>
+    <h3>Partners and opponents</h3>
+    <div class="cfggrid">
+      <label>Width (m)<input type="number" step="0.01" min="0.3" data-c="other.w"></label>
+      <label>Length (m)<input type="number" step="0.01" min="0.3" data-c="other.l"></label>
+      <label>Max speed (m/s)<input type="number" step="0.1" min="0.1" data-c="other.maxV"></label>
+      <label>Max acceleration (m/s²)<input type="number" step="0.1" min="0.1" data-c="other.maxA"></label>
+      <label>Max turn speed (°/s)<input type="number" step="10" min="10" data-c="other.maxW"></label>
+    </div>
+    <div class="row"><button id="cfgFromAuto" title="Copies size, speed and acceleration from the first robot in the Auto builder">Copy from Auto builder robot</button><span class="grow"></span><button id="cfgDone" class="primary">Done</button></div>
   </div>
 </div>
 <div id="impModal" class="modal" hidden>
@@ -1598,6 +1638,13 @@ const BOARD_COLORS = ['#ffffff', '#f5b700', '#3b82ff', '#ff4d5e', '#38d38a', '#c
 const P = { plays: {}, folders: {} };
 const pb = { folder: 'all', phase: 'all', q: '', openId: null };
 let VIEW = 'playbook';
+let ROLE = ['strategy', 'advanced', 'programming'].includes(lsGet('pb.role')) ? lsGet('pb.role') : '';
+const isAdv = () => ROLE === 'advanced' || ROLE === 'programming';
+const CFG_DEF = { us: { w: 0.88, l: 0.88, maxV: 4.2, maxA: 3.5, maxW: 360 }, other: { w: 0.85, l: 0.85, maxV: 3.5, maxA: 3, maxW: 300 }, updated: 0 };
+let CFG = (() => { try { const o = JSON.parse(lsGet('pb.cfg') || 'null'); if (o && o.us && o.other) return o; } catch (e) {} return JSON.parse(JSON.stringify(CFG_DEF)); })();
+const cfgFor = side => side === 'us' ? CFG.us : CFG.other;
+let cfgT;
+function saveCfg() { CFG.updated = Date.now(); lsSet('pb.cfg', JSON.stringify(CFG)); clearTimeout(cfgT); cfgT = setTimeout(() => queueWrite('settings', 'robot'), 400); }
 
 function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
 function lsSet(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } }
@@ -1651,7 +1698,7 @@ function renderFolders() {
   }
   if (loose && sortedFolders().length) h += `<div class="fitem ${pb.folder === 'none' ? 'sel' : ''}" data-f="none"><i style="background:transparent;border:1.5px dashed var(--muted)"></i><span class="fn">No folder</span><span class="cnt">${loose}</span></div>`;
   h += `<form class="newf" id="newFolder"><input id="nfName" placeholder="New folder" aria-label="New folder name" autocomplete="off"><button>Add</button></form>
-    <p class="fnote">Folders are categories like Defense, Scoring or Endgame. Click ✎ to rename one.</p>`;
+    <p class="fnote">Folders are categories like Defense, Scoring or Endgame. Click ✎ to rename one.</p>${isAdv() ? '<button class="cfgbtn" id="cfgOpen">Robot constraints…</button>' : ''}`;
   $('#folders').innerHTML = h;
   const ri = $('#renIn'); if (ri) { ri.focus(); ri.select(); }
 }
@@ -1765,7 +1812,7 @@ function newPlay() {
 function openPlay(id) {
   const p = P.plays[id]; if (!p) return;
   if (!Array.isArray(p.frames) || !p.frames.length) p.frames = [{ id: uid(), name: 'Setup', items: [] }];
-  pb.openId = id; B.frame = 0; B.sel = null; B.undo = []; B.redo = []; B.drag = null;
+  pb.openId = id; B.frame = 0; B.sel = null; B.selPose = null; if (B.anim) resetAnim(); B.undo = []; B.redo = []; B.drag = null;
   $('#pbList').hidden = true; $('#pbEdit').hidden = false;
   $('#saveState').textContent = '';
   fillEditor(true); renderTools(); renderToolsub(); renderFrames(); boardResize();
@@ -1784,6 +1831,7 @@ function fillEditor(force) {
   $('#pFolder').value = folderOf(p) ? p.folderId : '';
   $('#pAuto').innerHTML = `<option value="">None</option>` + S.autos.map(a => `<option value="${a.id}">${esc(a.name)}</option>`).join('');
   $('#pAuto').value = S.autos.some(a => a.id === p.autoId) ? p.autoId : '';
+  $('#cfgSummary').hidden = !isAdv(); if (isAdv()) $('#cfgSummary').innerHTML = cfgSummaryHtml();
   $$('#pPhase button').forEach(b => b.classList.toggle('on', b.dataset.v === p.phase));
   $$('#pAlliance button').forEach(b => b.classList.toggle('on', b.dataset.v === (p.alliance || 'blue')));
 }
@@ -1821,7 +1869,7 @@ $('#delPlay').onclick = () => {
 /* ---------- tools ---------- */
 const TOOLS = [
   ['move', 'Move', ''], ['pen', 'Draw', ''], ['arrow', 'Arrow', ''], ['zone', 'Zone', ''],
-  ['robot-us', 'Our robot'], ['robot-ally', 'Partner'], ['robot-opp', 'Opponent'], ['text', 'Text', ''], ['erase', 'Eraser', '']
+  ['robot-us', 'Our robot'], ['robot-ally', 'Partner'], ['robot-opp', 'Opponent'], ['pose', 'Next pose'], ['text', 'Text', ''], ['erase', 'Eraser', '']
 ];
 function sideColor(side, p) {
   const al = (p && p.alliance) || 'blue';
@@ -1829,7 +1877,7 @@ function sideColor(side, p) {
 }
 function renderTools() {
   const p = curPlay();
-  $('#tools').innerHTML = TOOLS.map(([k, n, ic]) => {
+  $('#tools').innerHTML = TOOLS.filter(t => t[0] !== 'pose' || isAdv()).map(([k, n, ic]) => {
     const icon = k.startsWith('robot') ? `<span class="dot" style="background:${sideColor(k.slice(6), p)}"></span>` : '';
     return (k === 'robot-us' || k === 'text' ? '<span class="sep"></span>' : '') + `<button data-tool="${k}" class="${B.tool === k ? 'on' : ''}">${icon}${n}</button>`;
   }).join('');
@@ -1843,7 +1891,13 @@ function renderToolsub() {
     const kind = { robot: 'Robot', text: 'Text', pen: 'Drawing', arrow: 'Arrow', zone: 'Zone' }[it.t];
     h += `<span class="lbl">Selected: <b>${kind}</b></span>`;
     if (it.t === 'robot' || it.t === 'text') h += `<input type="text" id="selLabel" value="${esc(it.t === 'robot' ? it.label : it.text)}" placeholder="${it.t === 'robot' ? 'Team # or name' : 'Text'}" aria-label="Label">`;
-    if (it.t === 'robot') h += `<span class="lbl">drag the white dot to turn</span>`;
+    if (it.t === 'robot') {
+      const n = (it.path || []).length;
+      if (n) h += `<span class="lbl">Path: <b>${n} pose${n === 1 ? '' : 's'}</b> · ${fmt(robotMotion(it).T, 1)} s</span>`;
+      if (isAdv() && n) h += (B.selPose && B.selPose.it === it ? `<button id="poseDel">Delete pose ${B.selPose.k + 1}</button>` : '') + `<button id="pathClear">Clear path</button>`;
+      if (isAdv() && !n) h += `<span class="lbl">Pick <b>Next pose</b> and click the field to say where it goes.</span>`;
+      else if (!isAdv()) h += `<span class="lbl">drag the white dot to turn</span>`;
+    }
     if (it.t !== 'robot') h += BOARD_COLORS.map(c => `<button class="sw ${it.c === c ? 'on' : ''}" data-col="${c}" style="background:${c}" aria-label="Color ${c}"></button>`).join('');
     if (it.t === 'pen' || it.t === 'arrow') h += `<button data-dash class="${it.d ? 'on' : ''}">Dashed</button>`;
     h += `<button class="danger" id="selDel">Delete</button>`;
@@ -1851,7 +1905,7 @@ function renderToolsub() {
     h += `<span class="lbl">Color</span>` + BOARD_COLORS.map(c => `<button class="sw ${B.color === c ? 'on' : ''}" data-col="${c}" style="background:${c}" aria-label="Color ${c}"></button>`).join('');
     if (B.tool === 'pen' || B.tool === 'arrow') h += `<span class="lbl" style="margin-left:6px">Line</span><div class="seg"><button data-w="2" class="${B.width === 2 ? 'on' : ''}">Thin</button><button data-w="4" class="${B.width === 4 ? 'on' : ''}">Thick</button></div><button data-dash class="${B.dash ? 'on' : ''}">Dashed</button>`;
   } else {
-    const tips = { move: 'Drag things to move them. Click one to change it.', erase: 'Click or drag over anything to erase it.', 'robot-us': 'Click the field to place your robot.', 'robot-ally': 'Click the field to place an alliance partner.', 'robot-opp': 'Click the field to place an opponent.' };
+    const tips = { pose: B.sel && B.sel.t === 'robot' ? 'Click the field to add where this robot goes next. Drag the white dots to turn it.' : 'Click a robot first, then click where it goes next.', move: 'Drag things to move them. Click one to change it.', erase: 'Click or drag over anything to erase it.', 'robot-us': 'Click the field to place your robot.', 'robot-ally': 'Click the field to place an alliance partner.', 'robot-opp': 'Click the field to place an opponent.' };
     h += `<span class="lbl">${tips[B.tool] || ''}</span>`;
   }
   h += `<span style="margin-left:auto;display:flex;gap:6px"><button id="bUndoB" title="Undo (Ctrl+Z)">↶ Undo</button><button id="bRedoB" title="Redo (Ctrl+Y)">↷ Redo</button></span>`;
@@ -1866,6 +1920,8 @@ $('#tools').addEventListener('click', e => {
 $('#toolsub').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const it = B.sel;
   if (b.id === 'selDel') return deleteSel();
+  if (b.id === 'poseDel') return deletePose();
+  if (b.id === 'pathClear' && B.sel) { boardPush(); delete B.sel.path; B.selPose = null; commitBoard(); renderToolsub(); return; }
   if (b.id === 'bUndoB') return boardUndo();
   if (b.id === 'bRedoB') return boardRedo();
   if (b.dataset.col) { if (it) { boardPush(); it.c = b.dataset.col; commitBoard(); } else B.color = b.dataset.col; renderToolsub(); drawBoard(); }
@@ -1895,7 +1951,7 @@ function renderFrames() {
 }
 $('#frames').addEventListener('click', e => {
   const p = curPlay(), b = e.target.closest('button'); if (!b) return;
-  if (b.dataset.fr != null) { B.frame = +b.dataset.fr; B.sel = null; renderFrames(); renderToolsub(); drawBoard(); return; }
+  if (b.dataset.fr != null) { B.frame = +b.dataset.fr; B.sel = null; B.selPose = null; resetAnim(); renderFrames(); renderToolsub(); drawBoard(); return; }
   if (b.id === 'frAdd') {
     boardPush(); const src = curFrame();
     const f = { id: uid(), name: 'Step ' + (p.frames.length + 1), items: clone(src.items) };
@@ -1934,11 +1990,13 @@ function drawBoard() {
     if (a && CACHE[a.id]) drawAuto(a, false, 0.8);
     if (B.onion && B.frame > 0) { ctx.save(); ctx.globalAlpha = 0.28; for (const it of p.frames[B.frame - 1].items) drawItem(it, p, false); ctx.restore(); }
     const fr = curFrame();
-    for (const it of fr.items) drawItem(it, p, it === B.sel);
+    const at = (B.anim.playing || B.anim.t > 0) ? B.anim.t : null;
+    for (const it of fr.items) drawItem(it, p, it === B.sel, at);
     if (B.drag && B.drag.mode === 'pen' && B.drag.it) drawItem(B.drag.it, p, false);
   });
+  updSim();
 }
-function drawItem(it, p, sel) {
+function drawItem(it, p, sel, animT = null) {
   const k = ui.view.s / 40;
   ctx.save(); ctx.lineCap = ctx.lineJoin = 'round';
   if (it.t === 'pen' || it.t === 'arrow') {
@@ -1960,16 +2018,36 @@ function drawItem(it, p, sel) {
     ctx.fillStyle = hexA(it.c, 0.22); ctx.fillRect(x1, y1, x2 - x1, y2 - y1);
     ctx.strokeStyle = it.c; ctx.lineWidth = sel ? 3 : 2; ctx.setLineDash([8 * k, 5 * k]); ctx.strokeRect(x1, y1, x2 - x1, y2 - y1);
   } else if (it.t === 'robot') {
-    const col = sideColor(it.side, p), rb = it.side === 'us' ? robotOf(S.autos.find(a => a.id === p.autoId) || S.autos[0] || {}) : null;
-    const R = { w: rb ? num(rb.w, 0.85) : 0.85, l: rb ? num(rb.l, 0.85) : 0.85, color: col };
-    if (sel) {
+    const col = sideColor(it.side, p), cf = cfgFor(it.side);
+    const R = { w: num(cf.w, 0.85), l: num(cf.l, 0.85), color: col };
+    const mo = it.path && it.path.length ? robotMotion(it) : null;
+    if (mo) {
+      ctx.strokeStyle = col; ctx.lineWidth = Math.max(2, 2.6 * k); strokePoly(mo.g.s);
+      it.path.forEach((q, i) => {
+        drawRobot(q, R, animT != null ? 0.35 : 0.6, null, true);
+        const [X, Y] = f2s(q.x, q.y), on = B.selPose && B.selPose.it === it && B.selPose.k === i;
+        ctx.fillStyle = on ? '#fff' : col; ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.arc(X, Y, on ? 6 : 4.5, 0, 7); ctx.fill(); ctx.stroke();
+        if (sel && isAdv() && animT == null) {
+          const hx = X + Math.cos(rad(q.h)) * HL, hy = Y - Math.sin(rad(q.h)) * HL;
+          ctx.strokeStyle = col; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(X, Y); ctx.lineTo(hx, hy); ctx.stroke();
+          ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(hx, hy, 5, 0, 7); ctx.fill();
+        }
+      });
+      const L = it.path[it.path.length - 1], [lx, ly] = f2s(L.x, L.y);
+      ctx.font = `600 ${Math.max(10, 12 * k)}px system-ui,sans-serif`; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+      ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.75)'; const tl = fmt(mo.T, 1) + ' s'; ctx.strokeText(tl, lx + 8, ly + 6); ctx.fillStyle = '#fff'; ctx.fillText(tl, lx + 8, ly + 6);
+    }
+    const pose = (mo && animT != null) ? mo.at(animT) : { x: it.x, y: it.y, h: it.h };
+    if (mo && animT != null) drawRobot({ x: it.x, y: it.y, h: it.h }, R, 0.3, null, true);
+    if (sel && animT == null) {
       const [X, Y] = f2s(it.x, it.y); ctx.strokeStyle = '#5b9cff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(X, Y, Math.max(R.w, R.l) * ui.view.s * 0.8, 0, 7); ctx.stroke();
       const hx = X + Math.cos(rad(it.h)) * HL, hy = Y - Math.sin(rad(it.h)) * HL;
       ctx.beginPath(); ctx.moveTo(X, Y); ctx.lineTo(hx, hy); ctx.stroke(); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(hx, hy, 5.5, 0, 7); ctx.fill();
     }
-    drawRobot({ x: it.x, y: it.y, h: it.h }, R, 1, null);
+    drawRobot(pose, R, 1, null);
     if (it.label) {
-      const [X, Y] = f2s(it.x, it.y), fs = Math.max(9, Math.min(R.w, R.l) * ui.view.s * 0.42);
+      const [X, Y] = f2s(pose.x, pose.y), fs = Math.max(9, Math.min(R.w, R.l) * ui.view.s * 0.42);
       ctx.font = `700 ${fs}px system-ui,sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.75)'; ctx.strokeText(it.label, X, Y); ctx.fillStyle = '#fff'; ctx.fillText(it.label, X, Y);
     }
@@ -1992,6 +2070,84 @@ function segDist(px, py, a, b) {
   return Math.hypot(px - a[0] - t * dx, py - a[1] - t * dy);
 }
 function textWidthM(it) { bctx.save(); const fs = (it.s || 0.5) * B.view.s; bctx.font = `700 ${fs}px system-ui,sans-serif`; const w = bctx.measureText(it.text || '').width; bctx.restore(); return w / B.view.s; }
+function robotMotion(it) {
+  const pts = [{ x: it.x, y: it.y, h: it.h }, ...it.path.map(q => ({ x: q.x, y: q.y, h: q.h }))];
+  const g = buildSpline(pts), c = cfgFor(it.side);
+  const pr = profile(g.len, num(c.maxV, 4), num(c.maxA, 3));
+  let rot = 0; for (let i = 1; i < pts.length; i++) rot += Math.abs(((pts[i].h - pts[i - 1].h) % 360 + 540) % 360 - 180);
+  const T = Math.max(pr.T, rot / Math.max(10, num(c.maxW, 360)));
+  const at = t => {
+    t = clamp(t, 0, T);
+    if (g.len < 1e-6) { const u = T > 0 ? t / T * (pts.length - 1) : pts.length - 1, i = Math.min(Math.floor(u), pts.length - 2); return { x: pts[0].x, y: pts[0].y, h: i < 0 ? pts[0].h : lerpAngle(pts[i].h, pts[i + 1].h, u - i) }; }
+    return sampleAt(g.s, posAt(pr, T > 0 ? t * pr.T / T : 0)) || pts[0];
+  };
+  return { g, T, at };
+}
+function bHitPose(f) {
+  const tol = Math.max(0.22, 11 / B.view.s), items = curFrame().items;
+  for (let i = items.length - 1; i >= 0; i--) {
+    const it = items[i]; if (it.t !== 'robot' || !it.path) continue;
+    for (let k = it.path.length - 1; k >= 0; k--) if (Math.hypot(f.x - it.path[k].x, f.y - it.path[k].y) < tol) return { it, k };
+  }
+  return null;
+}
+function poseHandleHit(f) {
+  const it = B.sel; if (!it || it.t !== 'robot' || !it.path) return null;
+  for (let k = 0; k < it.path.length; k++) {
+    const q = it.path[k], X = B.view.ox + q.x * B.view.s, Y = B.view.oy - q.y * B.view.s;
+    if (Math.hypot(f.X - (X + Math.cos(rad(q.h)) * HL), f.Y - (Y - Math.sin(rad(q.h)) * HL)) < 11) return { it, k };
+  }
+  return null;
+}
+function deletePose() {
+  const sp = B.selPose; if (!sp) return; boardPush();
+  sp.it.path.splice(sp.k, 1); if (!sp.it.path.length) delete sp.it.path; B.selPose = null; commitBoard(); renderToolsub();
+}
+B.anim = { t: 0, playing: false, last: 0 };
+function frameT() { let T = 0; const fr = curFrame(); if (!fr) return 0; for (const it of fr.items) if (it.t === 'robot' && it.path && it.path.length) T = Math.max(T, robotMotion(it).T); return T; }
+function updSim() {
+  const T = frameT(), bar = $('#simbar'); bar.hidden = !(isAdv() || T > 0);
+  if (B.anim.t > T) B.anim.t = T;
+  $('#simT').max = Math.max(T, 0.01); $('#simT').value = B.anim.t;
+  $('#simLbl').textContent = `${fmt(B.anim.t, 1)} / ${fmt(T, 1)} s`; $('#simPlay').textContent = B.anim.playing ? '❚❚ Pause' : '▶ Play';
+}
+function simLoop(ts) {
+  if (!B.anim.playing) return;
+  const dt = B.anim.last ? Math.min(0.1, (ts - B.anim.last) / 1000) : 0; B.anim.last = ts;
+  const T = frameT(); B.anim.t += dt; if (B.anim.t >= T) { B.anim.t = T; B.anim.playing = false; }
+  drawBoard(); if (B.anim.playing) requestAnimationFrame(simLoop);
+}
+function resetAnim() { B.anim.t = 0; B.anim.playing = false; }
+$('#simPlay').onclick = () => {
+  if (B.anim.playing) { B.anim.playing = false; updSim(); return; }
+  const T = frameT();
+  if (T <= 0) { toast(isAdv() ? 'Give a robot a path first: pick Next pose, click a robot, then click the field.' : 'No robot paths in this step.'); return; }
+  if (B.anim.t >= T - 1e-3) B.anim.t = 0;
+  B.anim.playing = true; B.anim.last = 0; requestAnimationFrame(simLoop); updSim();
+};
+$('#simT').addEventListener('input', e => { B.anim.t = +e.target.value; B.anim.playing = false; drawBoard(); });
+function cfgSummaryHtml() {
+  const u = CFG.us;
+  return `<span>Robot constraints</span><div class="sumrow"><span>Ours: ${fmt(u.w, 2)} × ${fmt(u.l, 2)} m · ${fmt(u.maxV, 1)} m/s · ${fmt(u.maxA, 1)} m/s²</span><button class="sm" id="cfgEdit">Edit</button></div>`;
+}
+function openCfg() {
+  $$('#cfgModal [data-c]').forEach(i => { const [sd, k] = i.dataset.c.split('.'); i.value = CFG[sd][k]; });
+  $('#cfgModal').hidden = false; setTimeout(() => $('#cfgModal [data-c]').focus(), 30);
+}
+function closeCfg() { $('#cfgModal').hidden = true; if (pb.openId) { fillEditor(false); renderToolsub(); drawBoard(); } }
+$('#cfgModal').addEventListener('input', e => {
+  const i = e.target; if (!i.dataset.c) return; const v = parseFloat(i.value); if (!(v > 0)) return;
+  const [sd, k] = i.dataset.c.split('.'); CFG[sd][k] = v; saveCfg(); if (pb.openId) drawBoard();
+});
+$('#cfgDone').onclick = closeCfg;
+$('#cfgModal').addEventListener('click', e => { if (e.target.id === 'cfgModal') closeCfg(); });
+$('#cfgModal').addEventListener('keydown', e => { if (e.key === 'Escape') closeCfg(); });
+$('#cfgFromAuto').onclick = () => {
+  const r = S.robots[0]; if (!r) return;
+  Object.assign(CFG.us, { w: num(r.w, CFG.us.w), l: num(r.l, CFG.us.l), maxV: num(r.maxV, CFG.us.maxV), maxA: num(r.maxA, CFG.us.maxA) });
+  saveCfg(); openCfg(); toast(`Copied from “${r.name}”.`);
+};
+document.addEventListener('click', e => { if (e.target.id === 'cfgEdit' || e.target.id === 'cfgOpen') openCfg(); });
 function bHit(f) {
   const tol = 12 / B.view.s, items = curFrame().items;
   for (let i = items.length - 1; i >= 0; i--) {
@@ -2008,18 +2164,18 @@ function bHit(f) {
   return null;
 }
 function boardPush() { B.undo.push(JSON.stringify(curPlay().frames)); if (B.undo.length > 80) B.undo.shift(); B.redo = []; }
-function commitBoard() { savePlay(curPlay()); renderTools(); const u = $('#bUndoB'), r = $('#bRedoB'); if (u) { u.disabled = !B.undo.length; r.disabled = !B.redo.length; } drawBoard(); }
+function commitBoard() { resetAnim(); savePlay(curPlay()); renderTools(); const u = $('#bUndoB'), r = $('#bRedoB'); if (u) { u.disabled = !B.undo.length; r.disabled = !B.redo.length; } drawBoard(); }
 function boardUndo() {
   if (!B.undo.length) return; const p = curPlay(); B.redo.push(JSON.stringify(p.frames)); p.frames = JSON.parse(B.undo.pop());
-  B.frame = clamp(B.frame, 0, p.frames.length - 1); B.sel = null; commitBoard(); renderFrames(); renderToolsub();
+  B.frame = clamp(B.frame, 0, p.frames.length - 1); B.sel = null; B.selPose = null; commitBoard(); renderFrames(); renderToolsub();
 }
 function boardRedo() {
   if (!B.redo.length) return; const p = curPlay(); B.undo.push(JSON.stringify(p.frames)); p.frames = JSON.parse(B.redo.pop());
-  B.frame = clamp(B.frame, 0, p.frames.length - 1); B.sel = null; commitBoard(); renderFrames(); renderToolsub();
+  B.frame = clamp(B.frame, 0, p.frames.length - 1); B.sel = null; B.selPose = null; commitBoard(); renderFrames(); renderToolsub();
 }
 function deleteSel() {
   if (!B.sel) return; boardPush(); const items = curFrame().items, i = items.indexOf(B.sel);
-  if (i >= 0) items.splice(i, 1); B.sel = null; commitBoard(); renderToolsub();
+  if (i >= 0) items.splice(i, 1); B.sel = null; B.selPose = null; commitBoard(); renderToolsub();
 }
 function translateItem(it, dx, dy) {
   if (it.t === 'pen') it.pts = it.pts.map(q => [r2(q[0] + dx), r2(q[1] + dy)]);
@@ -2041,11 +2197,29 @@ bc.addEventListener('pointerdown', e => {
       const hx = X + Math.cos(rad(B.sel.h)) * HL, hy = Y - Math.sin(rad(B.sel.h)) * HL;
       if (Math.hypot(f.X - hx, f.Y - hy) < 11) { B.drag = { mode: 'rot', it: B.sel, snap, moved: false }; return; }
     }
+    if (isAdv()) {
+      const ph = poseHandleHit(f); if (ph) { B.selPose = ph; B.drag = { mode: 'prot', it: ph.it, k: ph.k, snap, moved: false }; renderToolsub(); drawBoard(); return; }
+      const hp = bHitPose(f); if (hp) { B.sel = hp.it; B.selPose = hp; B.drag = { mode: 'pose', it: hp.it, k: hp.k, snap, moved: false }; renderToolsub(); drawBoard(); return; }
+    }
+    B.selPose = null;
     const h = bHit(f); B.sel = h; B.drag = h ? { mode: 'move', it: h, last: f, snap, moved: false } : null;
     renderToolsub(); drawBoard(); return;
   }
   if (B.tool === 'erase') { B.drag = { mode: 'erase', snap, moved: false }; eraseAt(f); return; }
   const at = [r2(f.x), r2(f.y)];
+  if (B.tool === 'pose') {
+    const ph = poseHandleHit(f); if (ph) { B.selPose = ph; B.drag = { mode: 'prot', it: ph.it, k: ph.k, snap, moved: false }; drawBoard(); return; }
+    const hp = bHitPose(f); if (hp) { B.sel = hp.it; B.selPose = hp; B.drag = { mode: 'pose', it: hp.it, k: hp.k, snap, moved: false }; renderToolsub(); drawBoard(); return; }
+    const h = bHit(f);
+    if (h && h.t === 'robot') { B.sel = h; B.selPose = null; renderToolsub(); drawBoard(); return; }
+    const it = B.sel && B.sel.t === 'robot' ? B.sel : null;
+    if (!it) { toast('Click a robot first, then click where it goes next.'); return; }
+    boardPush(); it.path = it.path || [];
+    const last = it.path.length ? it.path[it.path.length - 1] : it;
+    it.path.push({ x: at[0], y: at[1], h: last.h });
+    B.selPose = { it, k: it.path.length - 1 }; B.drag = { mode: 'pose', it, k: B.selPose.k, snap, moved: true };
+    renderToolsub(); drawBoard(); return;
+  }
   if (B.tool === 'pen') { const it = { t: 'pen', c: B.color, w: B.width, d: B.dash, pts: [at] }; B.drag = { mode: 'pen', it, snap }; }
   else if (B.tool === 'arrow') { const it = { t: 'arrow', c: B.color, w: B.width, d: B.dash, a: at, b: at.slice() }; fr.items.push(it); B.drag = { mode: 'ab', it, snap }; }
   else if (B.tool === 'zone') { const it = { t: 'zone', c: B.color, a: at, b: at.slice() }; fr.items.push(it); B.drag = { mode: 'ab', it, snap }; }
@@ -2071,6 +2245,12 @@ bc.addEventListener('pointermove', e => {
   } else if (d.mode === 'rot') {
     if (!d.moved) { B.undo.push(d.snap); B.redo = []; d.moved = true; }
     let h = deg(Math.atan2(f.y - d.it.y, f.x - d.it.x)); h = e.shiftKey ? Math.round(h / 15) * 15 : Math.round(h); d.it.h = h;
+  } else if (d.mode === 'pose') {
+    if (!d.moved) { B.undo.push(d.snap); B.redo = []; d.moved = true; }
+    d.it.path[d.k].x = r2(f.x); d.it.path[d.k].y = r2(f.y);
+  } else if (d.mode === 'prot') {
+    if (!d.moved) { B.undo.push(d.snap); B.redo = []; d.moved = true; }
+    const q = d.it.path[d.k]; let h = deg(Math.atan2(f.y - q.y, f.x - q.x)); q.h = e.shiftKey ? Math.round(h / 15) * 15 : Math.round(h);
   } else if (d.mode === 'pen') {
     const last = d.it.pts[d.it.pts.length - 1];
     if (Math.hypot(f.x - last[0], f.y - last[1]) > 0.05) d.it.pts.push([r2(f.x), r2(f.y)]);
@@ -2100,8 +2280,9 @@ document.addEventListener('keydown', e => {
   const k = e.key.toLowerCase();
   if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); e.shiftKey ? boardRedo() : boardUndo(); return; }
   if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); boardRedo(); return; }
+  if ((e.key === 'Delete' || e.key === 'Backspace') && B.selPose) { e.preventDefault(); deletePose(); return; }
   if ((e.key === 'Delete' || e.key === 'Backspace') && B.sel) { e.preventDefault(); deleteSel(); return; }
-  if (e.key === 'Escape') { B.sel = null; renderToolsub(); drawBoard(); }
+  if (e.key === 'Escape') { B.sel = null; B.selPose = null; renderToolsub(); drawBoard(); }
 });
 new ResizeObserver(() => boardResize()).observe($('.boardcol'));
 
@@ -2110,10 +2291,11 @@ new ResizeObserver(() => boardResize()).observe($('.boardcol'));
    ===================================================================== */
 const SYNC = { db: null, assets: null, ready: {}, dirty: new Set(), ver: {}, inflight: new Set(), timer: null, slow: false, readOnly: false, failed: false };
 try { (JSON.parse(lsGet('pb.dirty') || '[]')).forEach(k => SYNC.dirty.add(k)); } catch (e) {}
-const KINDS = ['plays', 'folders', 'bgs', 'planner'];
+const KINDS = ['plays', 'folders', 'bgs', 'planner', 'settings'];
 function getObj(key) {
   const [kind, id] = key.split('/');
   if (kind === 'planner') return S;
+  if (kind === 'settings') return CFG;
   if (kind === 'plays') return P.plays[id];
   if (kind === 'folders') return P.folders[id];
   if (kind === 'bgs') { const b = BG.find(b => b.id === id); return b && !b.local ? { id: b.id, name: b.name, data: b.data, assetId: b.assetId || null, updated: b.updated || 0 } : undefined; }
@@ -2210,6 +2392,18 @@ function applyPlanner(snap) {
   }
   if (definitive) markReady('planner');
 }
+function applyCfg(snap) {
+  const definitive = !snap.metadata.fromCache, firstDef = definitive && !SYNC.ready.settings, k = 'settings/robot';
+  if (snap.exists) {
+    const d = snap.data(); let take = !SYNC.dirty.has(k);
+    if (!take && firstDef && (d.updated || 0) > (CFG.updated || 0)) { take = true; SYNC.dirty.delete(k); }
+    if (take && d.updated !== CFG.updated && d.us && d.other) {
+      CFG = clone(d); lsSet('pb.cfg', JSON.stringify(CFG));
+      if (pb.openId) { fillEditor(false); renderToolsub(); drawBoard(); }
+    }
+  }
+  if (definitive) markReady('settings');
+}
 function onRemote(kind) {
   if (pb.openId) {
     const p = P.plays[pb.openId];
@@ -2235,6 +2429,7 @@ async function initSync() {
     db.collection('folders').onSnapshot(s => applyColl('folders', s), onSubErr);
     db.collection('bgs').onSnapshot(s => applyColl('bgs', s), onSubErr);
     db.doc('planner/main').onSnapshot(applyPlanner, onSubErr);
+    db.doc('settings/robot').onSnapshot(applyCfg, onSubErr);
   } catch (e) { SYNC.failed = true; setSync(); }
 }
 
@@ -2322,11 +2517,12 @@ syncBgSel();
 compute();
 renderAll();
 new ResizeObserver(resize).observe($('#stage'));
-let ROLE = lsGet('pb.role') === 'programming' ? 'programming' : (lsGet('pb.role') === 'strategy' ? 'strategy' : '');
 function applyRole() {
   document.body.dataset.role = ROLE || 'none';
   $('#nav').hidden = ROLE !== 'programming';
-  $('#roleBtn').textContent = (ROLE === 'programming' ? 'Programming' : 'Strategy') + ' ▾';
+  $('#roleBtn').textContent = ({ strategy: 'Strategy', advanced: 'Strategy advanced', programming: 'Programming' }[ROLE] || 'Strategy') + ' ▾';
+  if (!isAdv() && B.tool === 'pose') B.tool = 'move';
+  if (pb.openId) { renderTools(); renderToolsub(); fillEditor(false); drawBoard(); } else if (typeof renderFolders === 'function' && $('#folders').innerHTML) renderFolders();
   $('#roleBtn').hidden = !ROLE;
 }
 function openRole() {
