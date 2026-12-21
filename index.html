@@ -514,6 +514,31 @@ button,.chip,.fitem,.pcard{touch-action:manipulation}
 <div id="toast"></div>
 
 <script>
+/* =====================================================================
+   ONLINE SAVING FOR GITHUB PAGES
+   Paste your Firebase web app config between the braces below so teams
+   and plays sync between computers. Leave it as null to save on this
+   device only. (Inside Claude, the built-in database is used instead.)
+   Example:
+   const FIREBASE_CONFIG = {
+     apiKey: "AIza...",
+     authDomain: "frc-playbook-1234.firebaseapp.com",
+     projectId: "frc-playbook-1234",
+     storageBucket: "frc-playbook-1234.firebasestorage.app",
+     messagingSenderId: "123456789",
+     appId: "1:123456789:web:abc123"
+   };
+   ===================================================================== */
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyDT69hwLc7y-e8c3Din0IeDwtpuvNphLNY",
+  authDomain: "frc-playbook.firebaseapp.com",
+  projectId: "frc-playbook",
+  storageBucket: "frc-playbook.firebasestorage.app",
+  messagingSenderId: "608197255094",
+  appId: "1:608197255094:web:81c6ad9ae77e8bfc86eb17"
+};
+</script>
+<script>
 "use strict";
 {
 
@@ -2614,7 +2639,8 @@ async function flush() {
     } catch (e) {
       const code = e && e.code;
       if (code === 'invalid_argument') { SYNC.readOnly = true; toast('You can look at this playbook, but only teammates with edit access can save changes.'); }
-      else if (code === 'quota_exceeded') { toast('The shared playbook is full. Delete some old plays to save new ones.'); }
+      else if (code === 'quota_exceeded') { toast(SYNC.fb ? 'Firebase’s free daily limit was hit. Changes are kept here and will sync tomorrow.' : 'The shared playbook is full. Delete some old plays to save new ones.'); }
+      else if (code === 'too_big') { SYNC.dirty.delete(k); toast('That item is too big to sync, so it stays on this device.'); }
       else if (code === 'revoked' || code === 'not_granted') { SYNC.failed = true; }
       else setTimeout(flush, 3000);
     } finally { SYNC.inflight.delete(k); }
@@ -2624,8 +2650,8 @@ async function flush() {
 }
 function setSync() {
   const el = $('#sync'), t = el.querySelector('span'); let cls = '', txt, tip;
-  if (!SYNC.db) { txt = 'Saved on this device'; tip = 'Open the published link to share this playbook across devices.'; }
-  else if (SYNC.failed) { cls = 'bad'; txt = 'Sync stopped'; tip = 'Changes stay on this device. Reload later to sync again.'; }
+  if (!SYNC.db) { txt = 'Saved on this device'; tip = SYNC.fbError ? 'Couldn’t connect to Firebase. Check FIREBASE_CONFIG and your internet, then reload.' : (self.claude ? 'Open the published link to share this playbook across devices.' : 'Add your Firebase settings (FIREBASE_CONFIG) to sync between devices.'); if (SYNC.fbError) cls = 'bad'; }
+  else if (SYNC.failed) { cls = 'bad'; txt = 'Sync stopped'; tip = SYNC.fb ? 'Firebase refused the save. Check the Firestore rules (see the setup steps), then reload.' : 'Changes stay on this device. Reload later to sync again.'; }
   else if (SYNC.readOnly) { cls = 'busy'; txt = 'View only'; tip = 'Ask the owner for edit access to save changes.'; }
   else if (!allReady()) { cls = SYNC.slow ? 'bad' : 'busy'; txt = SYNC.slow ? "Can't reach sync yet" : 'Connecting…'; tip = 'Your changes are kept and will sync once connected.'; }
   else if (SYNC.dirty.size) { cls = 'busy'; txt = 'Saving…'; tip = 'Saving to every device.'; }
@@ -2711,13 +2737,57 @@ function onRemote(kind) {
 }
 async function initSync() {
   const c = self.claude;
-  if (!c || typeof c.use !== 'function') { setSync(); return; }
-  let db = null; try { db = await c.use('db'); } catch (e) {}
+  let db = null;
+  if (c && typeof c.use === 'function') {
+    try { db = await c.use('db'); } catch (e) {}
+    if (db) c.use('assets').then(a => { SYNC.assets = a || null; }).catch(() => {});
+  } else if (typeof FIREBASE_CONFIG === 'object' && FIREBASE_CONFIG && FIREBASE_CONFIG.projectId) {
+    db = await firebaseDb(FIREBASE_CONFIG);
+    if (db) SYNC.fb = true; else SYNC.fbError = true;
+  }
   if (!db) { setSync(); return; }
   SYNC.db = db; setSync();
-  c.use('assets').then(a => { SYNC.assets = a || null; }).catch(() => {});
   subscribeTeams();
   subscribeSpace();
+}
+
+/* ---------- Firebase (GitHub Pages) ----------
+   Wraps Firestore so it looks like the Claude database the rest of the app uses.
+   Each document is stored as one JSON string (field "_j"), because Firestore
+   can't hold arrays inside arrays (drawings and paths have those). */
+const FB_VER = '10.14.1';
+function loadScript(src) {
+  return new Promise((res, rej) => { const el = document.createElement('script'); el.src = src; el.onload = res; el.onerror = () => rej(new Error('load failed: ' + src)); document.head.appendChild(el); });
+}
+async function firebaseDb(cfg) {
+  try {
+    if (!self.firebase) await loadScript(`https://www.gstatic.com/firebasejs/${FB_VER}/firebase-app-compat.js`);
+    if (!self.firebase.firestore) await loadScript(`https://www.gstatic.com/firebasejs/${FB_VER}/firebase-firestore-compat.js`);
+    const app = self.firebase.apps.length ? self.firebase.app() : self.firebase.initializeApp(cfg);
+    const fs = app.firestore();
+    try { await fs.enablePersistence({ synchronizeTabs: true }); } catch (e) {} // offline cache; fine if it fails
+    return fbAdapter(fs);
+  } catch (e) { console.warn('Firebase failed to start', e); return null; }
+}
+function fbAdapter(fs) {
+  const CODES = { 'permission-denied': 'not_granted', 'unauthenticated': 'not_granted', 'resource-exhausted': 'quota_exceeded', 'invalid-argument': 'too_big' };
+  const err = e => { const o = new Error((e && e.message) || 'Firebase error'); o.code = CODES[e && e.code] || (e && e.code) || 'unknown'; return o; };
+  const unpack = d => { const v = d.data(); if (!v) return undefined; if (typeof v._j === 'string') { try { return JSON.parse(v._j); } catch (e) { return undefined; } } return v; };
+  const wrapDoc = d => ({ id: d.id, exists: d.exists, data: () => unpack(d), metadata: d.metadata });
+  const opts = { includeMetadataChanges: true }; // so we hear when cached data is confirmed by the server
+  return {
+    collection: path => ({
+      onSnapshot: (next, onErr) => fs.collection(path).onSnapshot(opts, s => next({ metadata: s.metadata, docs: s.docs.map(wrapDoc) }), e => onErr && onErr(err(e)))
+    }),
+    doc: path => {
+      const ref = fs.doc(path);
+      return {
+        onSnapshot: (next, onErr) => ref.onSnapshot(opts, s => next(wrapDoc(s)), e => onErr && onErr(err(e))),
+        set: o => ref.set({ _j: JSON.stringify(o), at: Date.now() }).catch(e => { throw err(e); }),
+        delete: () => ref.delete().catch(e => { throw err(e); })
+      };
+    }
+  };
 }
 function subscribeSpace() {
   const db = SYNC.db; SYNC.unsubs = [];
@@ -2751,7 +2821,16 @@ function subscribeTeams() {
     SYNC.db.collection('teams').onSnapshot(snap => {
       const m = {};
       for (const d of snap.docs) if (d.exists) { const v = d.data(); if (v && typeof v.name === 'string' && typeof v.hash === 'string') m[d.id] = { id: d.id, name: v.name.slice(0, 40), salt: String(v.salt || ''), hash: v.hash, color: v.color || '', created: v.created || 0, creator: typeof v.creator === 'string' ? v.creator.slice(0, 40) : '' }; }
-      if (!snap.metadata.fromCache) { for (const [id, t] of Object.entries(TEAMS)) if (t._pending && !m[id]) m[id] = t; TEAMS = m; }
+      if (!snap.metadata.fromCache) {
+        for (const [id, t] of Object.entries(TEAMS)) if (t._pending && !m[id]) {
+          m[id] = t;
+          if (mineTeams().includes(id) && !SYNC.teamUp?.[id]) { // made on this device but never saved online
+            (SYNC.teamUp ||= {})[id] = true; const { _pending, ...doc } = t;
+            SYNC.db.doc('teams/' + id).set(doc).then(() => { if (TEAMS[id]) delete TEAMS[id]._pending; cacheTeams(); }).catch(() => { SYNC.teamUp[id] = false; });
+          }
+        }
+        TEAMS = m;
+      }
       else Object.assign(TEAMS, m);
       cacheTeams(); renderTeamUI(); if (!$('#teamModal').hidden) renderTeamModal();
     }, () => {});
@@ -2907,6 +2986,16 @@ async function handleBgFiles(files) {
         const res = await SYNC.assets.upload(blob);
         b.data = res.url || ('/_blob/' + res.id); b.assetId = res.id; uploaded = true;
       } catch (e) { if (e && e.message) toast(e.message); }
+    }
+    if (!uploaded && SYNC.fb) {
+      // Firestore docs max out at 1 MB, so shrink until the image fits comfortably
+      let cv = c, q = 0.85, d = cv.toDataURL('image/jpeg', q);
+      for (let i = 0; i < 6 && d.length > 700000; i++) {
+        if (q > 0.6) q -= 0.1;
+        else { const n = document.createElement('canvas'); n.width = Math.round(cv.width * 0.8); n.height = Math.round(cv.height * 0.8); n.getContext('2d').drawImage(cv, 0, 0, n.width, n.height); cv = n; }
+        d = cv.toDataURL('image/jpeg', q);
+      }
+      if (d.length <= 700000) { b.data = d; uploaded = true; }
     }
     if (!uploaded) { b.data = c.toDataURL('image/jpeg', 0.88); b.local = true; }
     BG.push(b); saveBG(); if (!b.local) queueWrite('bgs', b.id);
