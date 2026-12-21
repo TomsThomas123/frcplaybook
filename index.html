@@ -2,7 +2,9 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f3f5f8">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#131923">
 <title>FRC Playbook</title>
 <meta name="claude:search" content="A match-strategy playbook and autonomous path builder for an FRC robotics team. People make plays for auto, teleop and endgame by drawing on a field with robots, arrows and zones, write when to use each play, sort plays into folders and search them by keyword. A second tab maps full autonomous routines with waypoints, variables and timing, similar to Choreo or PathPlanner.">
 <style>
@@ -174,6 +176,7 @@ button.big{padding:11px 18px;font-size:16px;font-weight:600;border-radius:12px}
       <input id="pName" class="title-in" placeholder="Name this play" autocomplete="off">
       <span id="saveState"></span>
       <button id="mvOpen">Match view</button>
+      <button id="edMore" aria-label="More actions" aria-expanded="false">⋯</button>
       <button id="imgSave">Save image</button>
       <button id="dupPlay">Duplicate</button>
       <button id="delPlay" class="danger">Delete</button>
@@ -511,6 +514,204 @@ button,.chip,.fitem,.pcard{touch-action:manipulation}
     <div class="row"><label class="muted" style="display:flex;gap:6px;align-items:center">Put paths in <select id="impWhere"><option value="cur">this auto, at the end</option><option value="new">a new auto</option></select></label><span class="grow"></span><button id="impCancel">Cancel</button><button id="impGo" class="primary" disabled>Import</button></div>
   </div>
 </div>
+<style>
+/* ============================ PHONE LAYOUT ============================
+   Small screens, plus phones held sideways. Keep this test the same as
+   PHONE in the script. Nothing in here affects tablets or computers. */
+#edMore{display:none}
+@media(max-width:760px),(max-height:500px) and (pointer:coarse){
+  :root{--tabbar:0px;--sb:env(safe-area-inset-bottom,0px);--sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px)}
+  body[data-role=programming]{--tabbar:58px}
+  body{padding:env(safe-area-inset-top,0px) var(--sr) calc(var(--tabbar) + var(--sb)) var(--sl);-webkit-tap-highlight-color:transparent}
+  body,html{overscroll-behavior:none}
+  button{border-radius:10px;font-weight:500}
+  input:not([type=checkbox]):not([type=range]):not([type=color]),select,textarea{font-size:16px!important;border-radius:10px;min-height:44px}
+  input[type=color]{height:44px}
+  input[type=checkbox]{width:20px;height:20px;flex:none}
+  input[type=range]{height:40px}
+
+  /* top bar + bottom tabs */
+  #top{height:52px;padding:0 12px;gap:6px}
+  #top .grow{display:none}#top .brand{margin-right:auto}
+  #top .brand{flex:none;font-size:17px;font-weight:700}
+  #top .brand b{display:block;font-size:0;white-space:nowrap}
+  #top .brand b::after{content:"Playbook";font-size:18px}
+  #roleBtn,#teamBtn{flex:0 1 auto;min-height:36px;padding:4px 9px;border-radius:99px;overflow:hidden;text-overflow:ellipsis}
+  #roleBtn{max-width:128px}#teamBtn{max-width:150px}
+  #sync{flex:none;padding:6px 2px}#sync span{display:none}#sync i{width:10px;height:10px}
+  #nav{position:fixed;z-index:12;left:0;right:0;bottom:0;height:calc(var(--tabbar) + var(--sb));padding:6px calc(12px + var(--sr)) calc(6px + var(--sb)) calc(12px + var(--sl));gap:8px;background:var(--panel);border-top:1px solid var(--line);border-radius:0}
+  #nav button{flex:1;min-height:0;padding:0;border:1px solid transparent;border-radius:12px;font-size:15px;font-weight:600}
+  #nav button.on{background:var(--selBg);color:var(--accent);border-color:var(--selLine)}
+  #toast{bottom:calc(var(--tabbar) + var(--sb) + 84px);width:max-content;max-width:88vw}
+
+  /* play list */
+  .pb{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+  .folders{flex-direction:row;align-items:center;gap:8px;padding:10px 14px;overflow:auto hidden;border-right:none;border-bottom:1px solid var(--line)}
+  .folders,.chips,.tools,.atools,.frames{scrollbar-width:none}
+  .folders::-webkit-scrollbar,.chips::-webkit-scrollbar,.tools::-webkit-scrollbar,.atools::-webkit-scrollbar,.frames::-webkit-scrollbar{display:none}
+  .folders>*{flex:none}
+  .folders .teambox,.folders h2,.folders .fnote,.backup>span{display:none}
+  .fitem{padding:0 13px;min-height:40px;border-radius:99px;background:var(--bg);border-color:var(--line)}
+  .fitem .fn{max-width:46vw}
+  .fitem .fed{display:none}.fitem.sel .fed{display:block}
+  .fitem input{width:140px;min-height:34px!important}
+  .newf{margin:0}
+  .newf input{width:128px;min-height:40px!important;border-radius:99px!important;padding:0 14px}
+  .newf button,.cfgbtn,.backup button{min-height:40px!important;border-radius:99px;padding:0 14px;width:auto;margin:0;font-size:14px}
+  .backup{margin:0;padding:0;border:none}
+  .backup .row{margin:0!important;flex-wrap:nowrap}
+  .plays{padding:16px 14px 100px}
+  .pbhead{gap:12px}
+  .pbhead h1{flex:1 1 100%;font-size:26px;font-weight:700}
+  .search{flex:1 1 100%;max-width:none}
+  .search input{padding:10px 14px 10px 42px;border-radius:12px}
+  #newPlay{position:fixed;z-index:11;right:calc(16px + var(--sr));bottom:calc(var(--tabbar) + var(--sb) + 16px);min-height:52px;padding:0 22px;border-radius:99px;font-size:16px;box-shadow:0 6px 20px rgba(0,0,0,.35)}
+  #pbList:has(#emptyNew) #newPlay{display:none}
+  .chips{flex-wrap:nowrap;overflow-x:auto;margin:12px -14px 14px;padding:0 14px}
+  .chips>*{flex:none}
+  .chips>.muted:only-child{flex:1 1 auto;margin:0}
+  .chip{border-radius:99px;padding:0 15px;font-size:14px}
+  .cards{grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr));gap:14px}
+  .pcard{border-radius:14px}
+  .pcard:active{border-color:var(--accent)}
+  .pcard h3{font-size:18px}
+  .pcard .tag{padding:0 11px}
+  .mvbtn{align-self:stretch;min-height:44px;font-size:15px;margin-top:6px}
+  .emptyState{border-radius:14px;padding:40px 20px}
+
+  /* play editor */
+  .edtop{position:relative;flex-wrap:nowrap;gap:6px;padding:6px 10px 6px 6px}
+  #back{flex:none;width:44px;min-height:44px;padding:0;font-size:0}
+  #back::before{content:"←";font-size:22px}
+  .edtop .title-in{flex:1 1 0;font-size:18px!important;padding:2px 6px 10px;text-overflow:ellipsis}
+  #saveState{position:absolute;left:63px;bottom:7px;font-size:11px;line-height:1;pointer-events:none}
+  #mvOpen,#edMore{flex:none;min-height:44px}
+  #edMore{display:block;width:44px;padding:0;font-size:20px;line-height:1}
+  #imgSave,#dupPlay,#delPlay{display:none;position:absolute;z-index:9;right:10px;width:200px;height:50px;border-radius:0;text-align:left;padding:0 16px;background:var(--card);font-size:16px}
+  .edtop.menu #imgSave,.edtop.menu #dupPlay,.edtop.menu #delPlay{display:block;box-shadow:0 14px 28px rgba(0,0,0,.3)}
+  #imgSave{top:calc(100% + 4px);border-radius:12px 12px 0 0}
+  #dupPlay{top:calc(100% + 53px)}
+  #delPlay{top:calc(100% + 102px);border-radius:0 0 12px 12px;color:var(--danger)}
+  .edbody{display:block;overflow:auto;-webkit-overflow-scrolling:touch}
+  .boardcol{padding:0 0 12px;gap:10px;overflow:visible}
+  .boardcol>*{order:5;flex:none}
+  .boardwrap{order:1;border-radius:0;align-self:center}
+  .boardcol .tools{order:2}.boardcol .toolsub{order:3}.boardcol .simbar{order:4}
+  .tools{flex-wrap:nowrap;overflow-x:auto;padding:0 12px}
+  .tools>*{flex:none}
+  .tools button,.frames .fr,#frAdd{border-radius:99px;padding:0 15px}
+  .toolsub{padding:0 12px;gap:10px;min-height:44px}
+  .toolsub>.lbl:first-child:nth-last-child(2){flex:1 1 0}
+  .toolsub input[type=text]{flex:1 1 150px}
+  .simbar{padding:0 12px}
+  .frames{flex-wrap:wrap;gap:8px;padding:12px 12px 0;border-top:1px solid var(--line)}
+  .frames>.lbl{flex:1 1 100%}
+  #frName{flex:1 1 150px}
+  .frames label{margin:4px 0 0;flex:1 1 100%;font-size:14px}
+  .details{padding:18px 14px calc(28px);gap:18px}
+  .fl{gap:7px}
+  .fl>span{font-size:14px}
+  .fl .seg{border-radius:12px}
+  .fl .seg button{border-radius:9px}
+  .hintbox{border-radius:12px}
+
+  /* auto builder: the field stays in view while the settings scroll under it */
+  #viewAuto:not([hidden]){display:block;overflow:auto;-webkit-overflow-scrolling:touch}
+  #viewAuto{position:relative}
+  .atools{gap:8px;padding:8px 12px}
+  .atools>*{flex:none}
+  .atools .grow{display:none}
+  .atools select{width:auto;max-width:190px;min-height:40px!important}
+  #viewAuto:not([hidden]){display:flex;flex-direction:column}
+  #viewAuto>*{flex:none}
+  .atools{order:1}
+  #center{order:2;position:sticky;top:0;z-index:6;box-shadow:0 6px 14px rgba(0,0,0,.22)}
+  #left{order:3}#right{order:4}
+  #viewAuto aside,#viewAuto aside.right{overflow:visible;border:none}
+  #viewAuto aside.right{border-top:8px solid var(--bg)}
+  #stage{flex:none;height:min(calc(50vw + 46px),46vh)}
+  #hud{left:8px;top:4px;padding:1px 6px;font-size:11px;border:none;white-space:nowrap;max-width:calc(100% - 16px);overflow:hidden;text-overflow:ellipsis}
+  #helpTip{display:none}
+  #left::before{content:"Drag waypoints to move them. Double-tap to add, press and hold to delete, pinch to zoom.";display:block;padding:10px 14px 0;color:var(--muted);font-size:13px}
+  #tbar{padding:6px 12px;gap:10px;border-bottom:1px solid var(--line)}
+  #tlabel{min-width:0;white-space:nowrap;font-size:11px}
+  #viewAuto section{padding:14px}
+  .sh{font-size:15px;color:var(--text)}
+  .item{min-height:46px;padding:4px 10px;border-radius:10px}
+  .eye{width:32px;line-height:38px;font-size:18px;margin-left:-6px}
+  .step{padding:8px 10px;border-radius:12px;flex-wrap:wrap}
+  .grip{display:none}
+  .step .sbtn{display:none}
+  .step.sel .sbtn{display:flex;flex:1 1 100%;gap:8px}
+  .step.sel .sbtn button{flex:1;min-height:40px;font-size:16px}
+  .tabs{position:static}
+  .tabs button{min-height:48px;font-size:14px}
+  .row{gap:8px}
+  /* each waypoint becomes a small card instead of a squeezed table row */
+  table.wps,table.wps tbody{display:block}
+  table.wps thead,table.wps colgroup{display:none}
+  table.wps tr{display:grid;grid-template-columns:24px repeat(3,minmax(0,1fr));gap:4px 8px;padding:10px;margin-bottom:8px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+  table.wps tr.sel{background:var(--selBg);border-color:var(--selLine)}
+  table.wps td,table.wps tr.sel td{display:block;padding:0;background:none;box-shadow:none}
+  table.wps .idx{padding-top:30px!important;font-weight:700}
+  table.wps td:nth-child(5):not(:empty){grid-column:2/4}
+  table.wps td:nth-child(6):not(:empty){grid-column:4;display:flex;gap:6px}
+  table.wps td:nth-child(6) button{flex:1;min-height:44px;padding:0;font-size:17px}
+  table.wps td:empty{display:none}
+  table.wps td:has(>input)::before{display:block;font-size:12px;color:var(--muted);margin-bottom:3px}
+  table.wps td:nth-child(2):has(>input)::before{content:"X (m)"}
+  table.wps td:nth-child(3):has(>input)::before{content:"Y (m)"}
+  table.wps td:nth-child(4):has(>input)::before{content:"θ (°)"}
+  table.wps input,table.wps select{padding:6px 8px}
+
+  /* pop-ups slide up from the bottom like a phone sheet */
+  .modal{padding:0;place-items:end stretch;z-index:16}
+  .mbox,.role .rolebox{width:100%;max-height:calc(100vh - 40px);max-height:calc(100dvh - 40px);overflow:auto;border:none;border-radius:20px 20px 0 0;padding:22px 18px calc(20px + var(--sb));overscroll-behavior:contain}
+  .rolecard{padding:14px 16px;border-radius:14px}
+  .rc-t{font-size:16px}.rc-d{font-size:14px}
+  .chk{min-height:44px;gap:10px}
+  .trow{border-radius:12px;flex-wrap:wrap}
+  .tnew input:not([type=checkbox]),.tnew #tName,.tnew #tBy{flex:1 1 100%}
+  .tnew #tCode,.tnew #tNewCode{flex:1 1 120px;letter-spacing:normal}
+
+  /* match view */
+  .mview{padding:env(safe-area-inset-top,0px) var(--sr) var(--sb) var(--sl)}
+  .mv-top{flex-wrap:wrap;gap:4px 12px;padding:8px 12px}
+  .mv-top h2{font-size:19px}
+  #mvClose{font-size:15px;padding:8px 13px}
+  #mvStep{flex:1 1 100%;font-size:15px;color:#c5cfdd}
+  #mvStep:empty{display:none}
+  .mv-body{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+  .mv-field{padding:0;width:100%;aspect-ratio:2/1}
+  .mv-body:has(.mv-notes[hidden]){align-content:center;grid-template-rows:auto}
+  #mvCanvas{border-radius:0}
+  .mv-notes{max-height:none;border-left:none;border-top:1px solid #263042}
+  .mv-notes li{padding:10px 8px}
+  .mv-bar{padding:10px 12px}
+  .mv-bar button{flex:1 1 0;min-width:0!important;min-height:52px;padding:0 6px}
+}
+/* phone held sideways: field on one side, controls on the other */
+@media(max-height:500px) and (orientation:landscape) and (pointer:coarse){
+  body[data-role=programming]{--tabbar:44px}
+  #top{height:44px}
+  #nav button{font-size:14px}
+  .edbody{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(260px,1fr);grid-template-rows:minmax(0,1fr);align-content:stretch;overflow:hidden}
+  .boardcol,.details{overflow:auto;min-height:0}
+  .details{border-top:none;border-left:1px solid var(--line)}
+  #viewAuto:not([hidden]){display:grid;grid-template-columns:minmax(0,1.4fr) minmax(280px,1fr);grid-template-rows:auto auto auto;align-content:start;overflow:auto}
+  .atools{grid-area:1/1/2/3;position:sticky;top:0;z-index:7;height:56px}
+  #center{grid-area:2/1/4/2;align-self:start;top:56px;box-shadow:none;height:calc(100vh - 144px - var(--sb));height:calc(100dvh - 100px - var(--tabbar) - var(--sb))}
+  #stage{flex:1;height:auto}
+  #left{grid-area:2/2/3/3}#right{grid-area:3/2/4/3}
+  #viewAuto aside,#viewAuto aside.right{border-left:1px solid var(--line)}
+  .mv-top{flex-wrap:nowrap}#mvStep{flex:none;max-width:40%}
+  .mv-body,.mv-body:has(.mv-notes[hidden]){grid-template-columns:minmax(0,1fr) 260px;grid-template-rows:minmax(0,1fr);align-content:stretch}
+  .mv-body:has(.mv-notes[hidden]){grid-template-columns:minmax(0,1fr)}
+  .mv-field{aspect-ratio:auto;height:100%}
+  .mv-notes{border-top:none;border-left:1px solid #263042}
+  .mv-bar{padding:6px 12px}.mv-bar button{min-height:42px}
+}
+</style>
 <div id="toast"></div>
 
 <script>
@@ -832,13 +1033,14 @@ function selResolved() {
 /* ============================== canvas & view ============================== */
 const cv = $('#cv'); let ctx = cv.getContext('2d');
 let CW = 0, CH = 0, DPR = 1;
+const PHONE = matchMedia('(max-width:760px),(max-height:500px) and (pointer:coarse)'); // same test as the phone layout CSS
 function resize() {
   const r = $('#stage').getBoundingClientRect(); DPR = window.devicePixelRatio || 1;
   CW = r.width; CH = r.height; cv.width = Math.round(CW * DPR); cv.height = Math.round(CH * DPR);
   if (!ui.view.custom) fit(); draw();
 }
 function fit() {
-  const p = 38, W = num(S.field.w, 16.5), H = num(S.field.h, 8.2);
+  const p = PHONE.matches ? 12 : 38, W = num(S.field.w, 16.5), H = num(S.field.h, 8.2);
   const s = Math.max(1, Math.min((CW - 2 * p) / W, (CH - 2 * p) / H));
   ui.view = { s, ox: (CW - W * s) / 2, oy: (CH + H * s) / 2, custom: false };
 }
@@ -2026,6 +2228,10 @@ function fillEditor(force) {
   $$('#pAlliance button').forEach(b => b.classList.toggle('on', b.dataset.v === (p.alliance || 'blue')));
 }
 $('#back').onclick = closePlay;
+// phones: Save image, Duplicate and Delete live in a "more" menu
+function edMenu(open) { $('.edtop').classList.toggle('menu', open); $('#edMore').setAttribute('aria-expanded', String(open)); }
+$('#edMore').onclick = () => edMenu(!$('.edtop').classList.contains('menu'));
+document.addEventListener('click', e => { if (!e.target.closest('#edMore')) edMenu(false); });
 $('#pName').addEventListener('input', e => { const p = curPlay(); p.name = e.target.value; savePlaySoon(p); });
 $('#pSit').addEventListener('input', e => { const p = curPlay(); p.situation = e.target.value; savePlaySoon(p); });
 $('#pNotes').addEventListener('input', e => { const p = curPlay(); p.notes = e.target.value; savePlaySoon(p); });
@@ -2282,8 +2488,8 @@ $('#frames').addEventListener('change', e => { if (e.target.id === 'onion') { B.
 function boardResize() {
   const wrap = $('#boardWrap'); if (!wrap || $('#pbEdit').hidden) return;
   const W = num(S.field.w, 16.5), H = num(S.field.h, 8.2);
-  const col = $('.boardcol'), avail = col.clientWidth - 24;
-  const maxH = Math.max(260, window.innerHeight - 330);
+  const col = $('.boardcol'), avail = col.clientWidth - (PHONE.matches ? 0 : 24);
+  const maxH = PHONE.matches && window.innerWidth > window.innerHeight ? Math.max(150, window.innerHeight - 200) : Math.max(260, window.innerHeight - 330);
   const w = Math.min(avail, maxH * W / H);
   wrap.style.width = w + 'px'; wrap.style.height = Math.round(w * H / W) + 'px';
   const DP = window.devicePixelRatio || 1;
