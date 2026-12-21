@@ -62,6 +62,7 @@ input[type=checkbox],input[type=range]{accent-color:var(--accent)}
   <nav class="seg" id="nav"><button data-view="playbook" class="on">Playbook</button><button data-view="auto">Auto builder</button></nav>
   <div class="grow"></div>
   <button id="roleBtn" class="rolechip" title="Switch between Strategy and Programming">Strategy</button>
+  <button id="teamBtn" class="primary" title="Join or switch teams">Join team</button>
   <span id="sync" class="pill" title=""><i></i><span>Saved on this device</span></span>
 </div>
 
@@ -394,6 +395,29 @@ button.big{padding:8px 14px;font-size:14px;border-radius:5px}
 .mbox h3{margin:6px 0 0;font-size:14px}
 #cfgSummary .sumrow{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;font-size:13px;color:var(--muted)}
 </style>
+<style>
+.teambox{display:flex;flex-direction:column;gap:8px;padding:10px;margin:0 0 14px;border:1px solid var(--line);border-radius:6px;background:var(--bg)}
+.tb-t{display:flex;flex-direction:column;gap:2px}
+.tb-t span{font-size:12px;color:var(--muted)}
+.tb-t b{font-size:15px}
+.teambox button{width:100%}
+#teamBtn{font-size:13px;padding:4px 10px}
+.tlist{display:flex;flex-direction:column;gap:6px}
+.trow{display:flex;gap:8px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--panel)}
+.trow.cur{border-color:var(--accent);background:var(--selBg)}
+.trow .tn{flex:1;display:flex;flex-direction:column}
+.trow .tn small{color:var(--muted);font-size:12px}
+.tjoin input{width:84px;text-align:center;letter-spacing:3px}
+.tnew{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.tnew #tName{flex:1 1 220px}
+.tnew #tCode{width:120px;text-align:center;letter-spacing:3px}
+.tnew .chk{flex-basis:100%;margin:0;font-size:13px}
+.tjoin input::placeholder,.tnew #tCode::placeholder{letter-spacing:normal}
+.terr{color:var(--danger);font-size:13px;min-height:1px}
+.tmsg{background:var(--selBg);border-radius:6px;padding:8px 10px;font-size:13px}
+@media(max-width:760px){.teambox{flex-direction:row;align-items:center;margin:0;flex:none;padding:6px 8px}.teambox button{width:auto}}
+</style>
+<div id="teamModal" class="modal" hidden><div class="mbox" role="dialog" aria-label="Teams" id="teamBox"></div></div>
 <div id="cfgModal" class="modal" hidden>
   <div class="mbox" role="dialog" aria-labelledby="cfgTitle">
     <h2 id="cfgTitle">Robot constraints</h2>
@@ -502,15 +526,15 @@ const ui = { autoId: null, stepId: null, wp: null, tab: 'step', t: 0, playing: f
   view: { s: 50, ox: 0, oy: 0, custom: false }, mouse: null, mouseIn: false, drag: null, pan: null, ins: 'end', dragStep: null };
 
 function load() {
-  try { S = JSON.parse(localStorage.getItem(LS)); } catch (e) { S = null; }
+  try { S = JSON.parse(localStorage.getItem(nsKey(LS))); } catch (e) { S = null; }
   if (!S || !Array.isArray(S.autos)) S = defaultState();
   if (S.field && !S.field.rebuilt26) { S.field.rebuilt26 = true; S.field.bg = 'rebuilt'; S.field.w = 16.541; S.field.h = 8.069; S.field.grid = false; }
-  try { BG = JSON.parse(localStorage.getItem(LSBG)) || []; } catch (e) { BG = []; }
+  try { BG = JSON.parse(localStorage.getItem(nsKey(LSBG))) || []; } catch (e) { BG = []; }
 }
-function saveLocal() { try { localStorage.setItem(LS, JSON.stringify(S)); } catch (e) {} }
+function saveLocal() { try { localStorage.setItem(nsKey(LS), JSON.stringify(S)); } catch (e) {} }
 function save() { S.updated = Date.now(); saveLocal(); queueWrite('planner', 'main'); }
 function saveBG() {
-  try { localStorage.setItem(LSBG, JSON.stringify(BG)); return true; }
+  try { localStorage.setItem(nsKey(LSBG), JSON.stringify(BG)); return true; }
   catch (e) { toast('Image too big to keep after reload. It works for this session; Export keeps it.'); return false; }
 }
 const snap = () => JSON.stringify(S);
@@ -1638,18 +1662,22 @@ const BOARD_COLORS = ['#ffffff', '#f5b700', '#3b82ff', '#ff4d5e', '#38d38a', '#c
 const P = { plays: {}, folders: {} };
 const pb = { folder: 'all', phase: 'all', q: '', openId: null };
 let VIEW = 'playbook';
+let TEAM = lsGet('pb.team') || '';
+const nsKey = k => TEAM ? k + '@' + TEAM : k;
+const P_ = p => TEAM ? `teams/${TEAM}/${p}` : p;
 let ROLE = ['strategy', 'advanced', 'programming'].includes(lsGet('pb.role')) ? lsGet('pb.role') : '';
 const isAdv = () => ROLE === 'advanced' || ROLE === 'programming';
 const CFG_DEF = { us: { w: 0.88, l: 0.88, maxV: 4.2, maxA: 3.5, maxW: 360 }, other: { w: 0.85, l: 0.85, maxV: 3.5, maxA: 3, maxW: 300 }, updated: 0 };
-let CFG = (() => { try { const o = JSON.parse(lsGet('pb.cfg') || 'null'); if (o && o.us && o.other) return o; } catch (e) {} return JSON.parse(JSON.stringify(CFG_DEF)); })();
+function readCfg() { try { const o = JSON.parse(lsGet(nsKey('pb.cfg')) || 'null'); if (o && o.us && o.other) return o; } catch (e) {} return JSON.parse(JSON.stringify(CFG_DEF)); }
+let CFG = readCfg();
 const cfgFor = side => side === 'us' ? CFG.us : CFG.other;
 let cfgT;
-function saveCfg() { CFG.updated = Date.now(); lsSet('pb.cfg', JSON.stringify(CFG)); clearTimeout(cfgT); cfgT = setTimeout(() => queueWrite('settings', 'robot'), 400); }
+function saveCfg() { CFG.updated = Date.now(); lsSet(nsKey('pb.cfg'), JSON.stringify(CFG)); clearTimeout(cfgT); cfgT = setTimeout(() => queueWrite('settings', 'robot'), 400); }
 
 function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
 function lsSet(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } }
-function loadPB() { try { const o = JSON.parse(lsGet('pb.data') || '{}'); P.plays = o.plays || {}; P.folders = o.folders || {}; } catch (e) {} }
-function cachePB() { lsSet('pb.data', JSON.stringify(P)); }
+function loadPB() { P.plays = {}; P.folders = {}; try { const o = JSON.parse(lsGet(nsKey('pb.data')) || '{}'); P.plays = o.plays || {}; P.folders = o.folders || {}; } catch (e) {} }
+function cachePB() { lsSet(nsKey('pb.data'), JSON.stringify(P)); }
 const playName = p => (p.name || '').trim() || 'Untitled play';
 const folderOf = p => (p.folderId && P.folders[p.folderId]) || null;
 const sortedFolders = () => Object.values(P.folders).sort((a, b) => (a.order || 0) - (b.order || 0) || a.name.localeCompare(b.name));
@@ -1687,7 +1715,8 @@ function visiblePlays() {
 function renderFolders() {
   const all = Object.values(P.plays), cnt = id => all.filter(p => p.folderId === id).length;
   const loose = all.filter(p => !folderOf(p)).length;
-  let h = `<h2>Folders</h2>
+  let h = `<div class="teambox"><div class="tb-t"><span>Team</span><b>${esc(teamLabel())}</b></div><button id="teamOpen" class="${TEAM ? '' : 'primary'}">${TEAM ? 'Switch team' : 'Join team'}</button></div>
+    <h2>Folders</h2>
     <div class="fitem ${pb.folder === 'all' ? 'sel' : ''}" data-f="all"><i style="background:var(--text)"></i><span class="fn">All plays</span><span class="cnt">${all.length}</span></div>`;
   for (const f of sortedFolders()) {
     if (f.id === pb.renaming) {
@@ -2290,7 +2319,9 @@ new ResizeObserver(() => boardResize()).observe($('.boardcol'));
    SYNC (shared database when published; this browser otherwise)
    ===================================================================== */
 const SYNC = { db: null, assets: null, ready: {}, dirty: new Set(), ver: {}, inflight: new Set(), timer: null, slow: false, readOnly: false, failed: false };
-try { (JSON.parse(lsGet('pb.dirty') || '[]')).forEach(k => SYNC.dirty.add(k)); } catch (e) {}
+function readDirty() { try { return JSON.parse(lsGet(nsKey('pb.dirty')) || '[]'); } catch (e) { return []; } }
+readDirty().forEach(k => SYNC.dirty.add(k));
+SYNC.unsubs = [];
 const KINDS = ['plays', 'folders', 'bgs', 'planner', 'settings'];
 function getObj(key) {
   const [kind, id] = key.split('/');
@@ -2300,7 +2331,7 @@ function getObj(key) {
   if (kind === 'folders') return P.folders[id];
   if (kind === 'bgs') { const b = BG.find(b => b.id === id); return b && !b.local ? { id: b.id, name: b.name, data: b.data, assetId: b.assetId || null, updated: b.updated || 0 } : undefined; }
 }
-function persistDirty() { lsSet('pb.dirty', JSON.stringify([...SYNC.dirty])); }
+function persistDirty() { lsSet(nsKey('pb.dirty'), JSON.stringify([...SYNC.dirty])); }
 function queueWrite(kind, id) {
   const k = kind + '/' + id;
   SYNC.dirty.add(k); SYNC.ver[k] = (SYNC.ver[k] || 0) + 1; persistDirty(); setSync();
@@ -2309,14 +2340,17 @@ function queueWrite(kind, id) {
 function allReady() { return KINDS.every(k => SYNC.ready[k]); }
 async function flush() {
   if (!SYNC.db || SYNC.readOnly || SYNC.failed) return;
+  const space = TEAM;
   for (const k of [...SYNC.dirty]) {
+    if (TEAM !== space) return;
     const kind = k.split('/')[0];
     if (!SYNC.ready[kind] || SYNC.inflight.has(k)) continue;
     SYNC.inflight.add(k); const v = SYNC.ver[k] || 0;
     try {
-      const o = getObj(k);
-      if (o) await SYNC.db.doc(k).set(JSON.parse(JSON.stringify(o)));
-      else await SYNC.db.doc(k).delete();
+      const o = getObj(k), ref = SYNC.db.doc(P_(k));
+      if (o) await ref.set(JSON.parse(JSON.stringify(o)));
+      else await ref.delete();
+      if (TEAM !== space) return;
       if ((SYNC.ver[k] || 0) === v) SYNC.dirty.delete(k);
     } catch (e) {
       const code = e && e.code;
@@ -2398,7 +2432,7 @@ function applyCfg(snap) {
     const d = snap.data(); let take = !SYNC.dirty.has(k);
     if (!take && firstDef && (d.updated || 0) > (CFG.updated || 0)) { take = true; SYNC.dirty.delete(k); }
     if (take && d.updated !== CFG.updated && d.us && d.other) {
-      CFG = clone(d); lsSet('pb.cfg', JSON.stringify(CFG));
+      CFG = clone(d); lsSet(nsKey('pb.cfg'), JSON.stringify(CFG));
       if (pb.openId) { fillEditor(false); renderToolsub(); drawBoard(); }
     }
   }
@@ -2423,15 +2457,135 @@ async function initSync() {
   if (!db) { setSync(); return; }
   SYNC.db = db; setSync();
   c.use('assets').then(a => { SYNC.assets = a || null; }).catch(() => {});
-  SYNC.slowT = setTimeout(() => { if (!allReady()) { SYNC.slow = true; setSync(); } }, 10000);
+  subscribeTeams();
+  subscribeSpace();
+}
+function subscribeSpace() {
+  const db = SYNC.db; SYNC.unsubs = [];
+  clearTimeout(SYNC.slowT); SYNC.slowT = setTimeout(() => { if (!allReady()) { SYNC.slow = true; setSync(); } }, 10000);
   try {
-    db.collection('plays').onSnapshot(s => applyColl('plays', s), onSubErr);
-    db.collection('folders').onSnapshot(s => applyColl('folders', s), onSubErr);
-    db.collection('bgs').onSnapshot(s => applyColl('bgs', s), onSubErr);
-    db.doc('planner/main').onSnapshot(applyPlanner, onSubErr);
-    db.doc('settings/robot').onSnapshot(applyCfg, onSubErr);
+    SYNC.unsubs.push(db.collection(P_('plays')).onSnapshot(s => applyColl('plays', s), onSubErr));
+    SYNC.unsubs.push(db.collection(P_('folders')).onSnapshot(s => applyColl('folders', s), onSubErr));
+    SYNC.unsubs.push(db.collection(P_('bgs')).onSnapshot(s => applyColl('bgs', s), onSubErr));
+    SYNC.unsubs.push(db.doc(P_('planner/main')).onSnapshot(applyPlanner, onSubErr));
+    SYNC.unsubs.push(db.doc(P_('settings/robot')).onSnapshot(applyCfg, onSubErr));
   } catch (e) { SYNC.failed = true; setSync(); }
 }
+
+/* =====================================================================
+   TEAMS
+   ===================================================================== */
+let TEAMS = (() => { try { return JSON.parse(lsGet('pb.teams.cache') || '{}') || {}; } catch (e) { return {}; } })();
+const joinedTeams = () => { try { const j = JSON.parse(lsGet('pb.teams.joined') || '[]'); return Array.isArray(j) ? j : []; } catch (e) { return []; } };
+if (TEAM && !joinedTeams().includes(TEAM)) { TEAM = ''; CFG = readCfg(); SYNC.dirty = new Set(readDirty()); }
+const teamLabel = () => TEAM ? (TEAMS[TEAM]?.name || 'Team') : 'No team';
+function codeHash(salt, code) {
+  let h = 2166136261 >>> 0; const str = salt + ':' + code;
+  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+  for (let r = 0; r < 4000; r++) { h ^= r; h = Math.imul(h, 16777619) >>> 0; h ^= h >>> 13; }
+  return h.toString(16);
+}
+function cacheTeams() { lsSet('pb.teams.cache', JSON.stringify(TEAMS)); }
+function subscribeTeams() {
+  try {
+    SYNC.db.collection('teams').onSnapshot(snap => {
+      const m = {};
+      for (const d of snap.docs) if (d.exists) { const v = d.data(); if (v && typeof v.name === 'string' && typeof v.hash === 'string') m[d.id] = { id: d.id, name: v.name.slice(0, 40), salt: String(v.salt || ''), hash: v.hash, color: v.color || '', created: v.created || 0 }; }
+      if (!snap.metadata.fromCache) { for (const [id, t] of Object.entries(TEAMS)) if (t._pending && !m[id]) m[id] = t; TEAMS = m; }
+      else Object.assign(TEAMS, m);
+      cacheTeams(); renderTeamUI(); if (!$('#teamModal').hidden) renderTeamModal();
+    }, () => {});
+  } catch (e) {}
+}
+function renderTeamUI() {
+  const b = $('#teamBtn'); b.textContent = TEAM ? 'Team: ' + teamLabel() : 'Join team'; b.classList.toggle('primary', !TEAM);
+  if (!pb.openId && VIEW === 'playbook') renderFolders();
+}
+const TJ = { fails: 0, until: 0 };
+function openTeams() { $('#teamModal').hidden = false; renderTeamModal(); }
+function closeTeams() { $('#teamModal').hidden = true; }
+function renderTeamModal(msg) {
+  const joined = joinedTeams().filter(id => TEAMS[id] || id === TEAM);
+  const others = Object.values(TEAMS).filter(t => !joined.includes(t.id)).sort((a, b) => a.name.localeCompare(b.name));
+  const row = (id, name, sub) => {
+    const cur = (id || '') === TEAM;
+    return `<div class="trow ${cur ? 'cur' : ''}"><div class="tn"><b>${esc(name)}</b>${cur ? ' <span class="muted">(you’re here)</span>' : ''}${sub ? `<small>${esc(sub)}</small>` : ''}</div>
+      ${cur ? '' : `<button data-topen="${id}">Open</button>`}${id ? `<button class="sm" data-tleave="${id}" title="Removes this team from this device. You'll need the code to join again.">Forget</button>` : ''}</div>`;
+  };
+  const locked = Date.now() < TJ.until;
+  let h = `<h2>Teams</h2><p>Each team has its own plays, folders, autos and robot settings. Joining saves the team on this device, so you only type the code once.</p>
+    ${msg ? `<div class="tmsg">${esc(msg)}</div>` : ''}
+    <h3>On this device</h3><div class="tlist">${row('', 'No team', 'The open playbook anyone with the link can see')}${joined.map(id => row(id, TEAMS[id]?.name || 'Team')).join('')}</div>
+    <h3>Join a team</h3>`;
+  h += others.length ? `<div class="tlist">${others.map(t => `<form class="trow tjoin" data-tid="${t.id}"><div class="tn"><b>${esc(t.name)}</b></div><input inputmode="numeric" maxlength="4" placeholder="Code" aria-label="4-digit code for ${esc(t.name)}" autocomplete="off" ${locked ? 'disabled' : ''}><button ${locked ? 'disabled' : ''}>Join</button></form>`).join('')}</div>`
+    : `<p class="muted">No other teams yet. Make one below.</p>`;
+  h += `<div id="tErr" class="terr">${locked ? 'Too many wrong codes. Wait 30 seconds and try again.' : ''}</div>
+    <h3>Make a new team</h3>
+    <form id="tNew" class="tnew"><input id="tName" placeholder="Team name, e.g. 1234 Strategy" maxlength="40" autocomplete="off" aria-label="Team name"><input id="tCode" inputmode="numeric" maxlength="4" placeholder="Code (4 digits)" autocomplete="off" aria-label="4-digit code"><button class="primary">Create team</button>
+    <label class="chk"><input type="checkbox" id="tCopy" ${Object.keys(P.plays).length ? 'checked' : ''}> Copy the plays and autos you have open now into the new team</label></form>
+    <p class="muted" style="font-size:12px;margin-top:4px">The code keeps teams apart in the app, but it isn’t strong security. Don’t rely on it to hide strategy from other FRC teams.</p>
+    <div class="row"><span class="grow"></span><button id="tClose">Close</button></div>`;
+  $('#teamBox').innerHTML = h;
+}
+async function switchSpace(id, carry) {
+  clearTimeout(SYNC.timer);
+  if (SYNC.db && SYNC.dirty.size && !SYNC.failed) { try { await flush(); } catch (e) {} }
+  (SYNC.unsubs || []).forEach(u => { try { u(); } catch (e) {} }); SYNC.unsubs = [];
+  TEAM = id || ''; lsSet('pb.team', TEAM);
+  if (TEAM) { const j = joinedTeams(); if (!j.includes(TEAM)) { j.push(TEAM); lsSet('pb.teams.joined', JSON.stringify(j)); } }
+  if (carry) {
+    lsSet(nsKey(LS), JSON.stringify(carry.S)); lsSet(nsKey('pb.data'), JSON.stringify({ plays: carry.plays, folders: carry.folders }));
+    lsSet(nsKey('pb.cfg'), JSON.stringify(carry.cfg)); lsSet(nsKey(LSBG), JSON.stringify(carry.bg));
+    lsSet(nsKey('pb.dirty'), JSON.stringify(['planner/main', 'settings/robot', ...Object.keys(carry.plays).map(i => 'plays/' + i), ...Object.keys(carry.folders).map(i => 'folders/' + i), ...carry.bg.filter(b => !b.local).map(b => 'bgs/' + b.id)]));
+  }
+  pb.openId = null; $('#pbEdit').hidden = true; $('#pbList').hidden = false; pb.folder = 'all'; pb.q = ''; $('#q').value = '';
+  for (const k in TH) delete TH[k]; for (const k in imgCache) delete imgCache[k];
+  undoS.length = 0; redoS.length = 0; ui.autoId = null; ui.stepId = null; ui.wp = null; ui.t = 0;
+  load(); loadPB(); CFG = readCfg(); SYNC.dirty = new Set(readDirty()); SYNC.ver = {};
+  fixSel(); syncBgSel(); compute();
+  SYNC.ready = {}; SYNC.readOnly = false; SYNC.slow = false;
+  if (SYNC.db && !SYNC.failed) subscribeSpace();
+  setSync(); renderTeamUI();
+  if (VIEW === 'auto') { ui.view.custom = false; resize(); renderAll(); } else renderPlaybook();
+  if (SYNC.dirty.size) { clearTimeout(SYNC.timer); SYNC.timer = setTimeout(flush, 600); }
+}
+$('#teamModal').addEventListener('submit', e => {
+  e.preventDefault(); const fm = e.target;
+  if (fm.id === 'tNew') {
+    const name = $('#tName').value.trim(), code = $('#tCode').value.trim();
+    if (!name) return renderTeamErr('Give the team a name.');
+    if (!/^\d{4}$/.test(code)) return renderTeamErr('The code needs to be exactly 4 digits.');
+    if (Object.values(TEAMS).some(t => t.name.toLowerCase() === name.toLowerCase())) return renderTeamErr('There’s already a team with that name.');
+    const salt = uid() + uid(), t = { id: 't' + uid(), name: name.slice(0, 40), salt, hash: codeHash(salt, code), color: COLORS[Object.keys(TEAMS).length % COLORS.length], created: Date.now(), updated: Date.now() };
+    TEAMS[t.id] = { ...t, _pending: true }; cacheTeams();
+    if (SYNC.db) SYNC.db.doc('teams/' + t.id).set(t).then(() => { if (TEAMS[t.id]) delete TEAMS[t.id]._pending; cacheTeams(); }).catch(err => toast(err && err.code === 'invalid_argument' ? 'You can only view here, so the team couldn’t be saved for others.' : 'Couldn’t save the team online yet. It works on this device for now.'));
+    const carry = $('#tCopy').checked ? { S: clone(S), plays: clone(P.plays), folders: clone(P.folders), cfg: clone(CFG), bg: clone(BG.filter(b => !b.local)) } : null;
+    closeTeams(); switchSpace(t.id, carry).then(() => toast(`Team “${t.name}” made. Share the code ${code} with your teammates.`));
+    return;
+  }
+  if (fm.classList.contains('tjoin')) {
+    if (Date.now() < TJ.until) return;
+    const t = TEAMS[fm.dataset.tid], code = fm.querySelector('input').value.trim(); if (!t) return;
+    if (!/^\d{4}$/.test(code) || codeHash(t.salt, code) !== t.hash) {
+      TJ.fails++; if (TJ.fails >= 5) { TJ.fails = 0; TJ.until = Date.now() + 30000; setTimeout(() => { if (!$('#teamModal').hidden) renderTeamModal(); }, 30100); renderTeamModal(); return; }
+      return renderTeamErr(`Wrong code for “${t.name}”.`);
+    }
+    TJ.fails = 0; closeTeams(); switchSpace(t.id).then(() => toast(`You joined “${t.name}”. This device will remember it.`));
+  }
+});
+function renderTeamErr(m) { const el = $('#tErr'); if (el) el.textContent = m; }
+$('#teamModal').addEventListener('click', e => {
+  if (e.target.id === 'teamModal' || e.target.id === 'tClose') return closeTeams();
+  const o = e.target.closest('[data-topen]'); if (o) { closeTeams(); switchSpace(o.dataset.topen); return; }
+  const l = e.target.closest('[data-tleave]');
+  if (l) {
+    const id = l.dataset.tleave; lsSet('pb.teams.joined', JSON.stringify(joinedTeams().filter(x => x !== id)));
+    if (id === TEAM) { switchSpace('').then(() => renderTeamModal('You left the team on this device.')); } else renderTeamModal();
+  }
+});
+$('#teamModal').addEventListener('keydown', e => { if (e.key === 'Escape') closeTeams(); });
+$('#teamModal').addEventListener('input', e => { if (e.target.inputMode === 'numeric') e.target.value = e.target.value.replace(/\D/g, '').slice(0, 4); });
+document.addEventListener('click', e => { if (e.target.id === 'teamOpen' || e.target.id === 'teamBtn') openTeams(); });
 
 /* =====================================================================
    FILES: backgrounds, backup, downloads
@@ -2542,6 +2696,7 @@ $('#roleModal').addEventListener('keydown', e => { if (e.key === 'Escape' && ROL
 $('#roleBtn').onclick = openRole;
 
 applyRole();
+renderTeamUI();
 setView(location.hash.slice(1) || (ROLE === 'programming' ? 'auto' : 'playbook'));
 if (!ROLE || lsGet('pb.roleRemember') !== '1') openRole();
 setSync();
