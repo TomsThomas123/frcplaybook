@@ -400,6 +400,8 @@ button.big{padding:8px 14px;font-size:14px;border-radius:5px}
 .tb-t{display:flex;flex-direction:column;gap:2px}
 .tb-t span{font-size:12px;color:var(--muted)}
 .tb-t b{font-size:15px}
+.tb-t small{font-size:12px;color:var(--muted)}
+.tnew #tBy{flex:1 1 140px}
 .teambox button{width:100%}
 #teamBtn{font-size:13px;padding:4px 10px}
 .tlist{display:flex;flex-direction:column;gap:6px}
@@ -1715,7 +1717,7 @@ function visiblePlays() {
 function renderFolders() {
   const all = Object.values(P.plays), cnt = id => all.filter(p => p.folderId === id).length;
   const loose = all.filter(p => !folderOf(p)).length;
-  let h = `<div class="teambox"><div class="tb-t"><span>Team</span><b>${esc(teamLabel())}</b></div><button id="teamOpen" class="${TEAM ? '' : 'primary'}">${TEAM ? 'Switch team' : 'Join team'}</button></div>
+  let h = `<div class="teambox"><div class="tb-t"><span>Team</span><b>${esc(teamLabel())}</b>${TEAM && madeBy(TEAM) ? `<small>${esc(madeBy(TEAM))}</small>` : ''}</div><button id="teamOpen" class="${TEAM ? '' : 'primary'}">${TEAM ? 'Switch team' : 'Join team'}</button></div>
     <h2>Folders</h2>
     <div class="fitem ${pb.folder === 'all' ? 'sel' : ''}" data-f="all"><i style="background:var(--text)"></i><span class="fn">All plays</span><span class="cnt">${all.length}</span></div>`;
   for (const f of sortedFolders()) {
@@ -2479,6 +2481,7 @@ let TEAMS = (() => { try { return JSON.parse(lsGet('pb.teams.cache') || '{}') ||
 const joinedTeams = () => { try { const j = JSON.parse(lsGet('pb.teams.joined') || '[]'); return Array.isArray(j) ? j : []; } catch (e) { return []; } };
 if (TEAM && !joinedTeams().includes(TEAM)) { TEAM = ''; CFG = readCfg(); SYNC.dirty = new Set(readDirty()); }
 const teamLabel = () => TEAM ? (TEAMS[TEAM]?.name || 'Team') : 'No team';
+const madeBy = id => (TEAMS[id] && TEAMS[id].creator) ? 'Made by ' + TEAMS[id].creator : '';
 function codeHash(salt, code) {
   let h = 2166136261 >>> 0; const str = salt + ':' + code;
   for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
@@ -2490,7 +2493,7 @@ function subscribeTeams() {
   try {
     SYNC.db.collection('teams').onSnapshot(snap => {
       const m = {};
-      for (const d of snap.docs) if (d.exists) { const v = d.data(); if (v && typeof v.name === 'string' && typeof v.hash === 'string') m[d.id] = { id: d.id, name: v.name.slice(0, 40), salt: String(v.salt || ''), hash: v.hash, color: v.color || '', created: v.created || 0 }; }
+      for (const d of snap.docs) if (d.exists) { const v = d.data(); if (v && typeof v.name === 'string' && typeof v.hash === 'string') m[d.id] = { id: d.id, name: v.name.slice(0, 40), salt: String(v.salt || ''), hash: v.hash, color: v.color || '', created: v.created || 0, creator: typeof v.creator === 'string' ? v.creator.slice(0, 40) : '' }; }
       if (!snap.metadata.fromCache) { for (const [id, t] of Object.entries(TEAMS)) if (t._pending && !m[id]) m[id] = t; TEAMS = m; }
       else Object.assign(TEAMS, m);
       cacheTeams(); renderTeamUI(); if (!$('#teamModal').hidden) renderTeamModal();
@@ -2515,13 +2518,13 @@ function renderTeamModal(msg) {
   const locked = Date.now() < TJ.until;
   let h = `<h2>Teams</h2><p>Each team has its own plays, folders, autos and robot settings. Joining saves the team on this device, so you only type the code once.</p>
     ${msg ? `<div class="tmsg">${esc(msg)}</div>` : ''}
-    <h3>On this device</h3><div class="tlist">${row('', 'No team', 'The open playbook anyone with the link can see')}${joined.map(id => row(id, TEAMS[id]?.name || 'Team')).join('')}</div>
+    <h3>On this device</h3><div class="tlist">${row('', 'No team', 'The open playbook anyone with the link can see')}${joined.map(id => row(id, TEAMS[id]?.name || 'Team', madeBy(id))).join('')}</div>
     <h3>Join a team</h3>`;
-  h += others.length ? `<div class="tlist">${others.map(t => `<form class="trow tjoin" data-tid="${t.id}"><div class="tn"><b>${esc(t.name)}</b></div><input inputmode="numeric" maxlength="4" placeholder="Code" aria-label="4-digit code for ${esc(t.name)}" autocomplete="off" ${locked ? 'disabled' : ''}><button ${locked ? 'disabled' : ''}>Join</button></form>`).join('')}</div>`
+  h += others.length ? `<div class="tlist">${others.map(t => `<form class="trow tjoin" data-tid="${t.id}"><div class="tn"><b>${esc(t.name)}</b>${t.creator ? `<small>Made by ${esc(t.creator)}</small>` : ''}</div><input inputmode="numeric" maxlength="4" placeholder="Code" aria-label="4-digit code for ${esc(t.name)}" autocomplete="off" ${locked ? 'disabled' : ''}><button ${locked ? 'disabled' : ''}>Join</button></form>`).join('')}</div>`
     : `<p class="muted">No other teams yet. Make one below.</p>`;
   h += `<div id="tErr" class="terr">${locked ? 'Too many wrong codes. Wait 30 seconds and try again.' : ''}</div>
     <h3>Make a new team</h3>
-    <form id="tNew" class="tnew"><input id="tName" placeholder="Team name, e.g. 1234 Strategy" maxlength="40" autocomplete="off" aria-label="Team name"><input id="tCode" inputmode="numeric" maxlength="4" placeholder="Code (4 digits)" autocomplete="off" aria-label="4-digit code"><button class="primary">Create team</button>
+    <form id="tNew" class="tnew"><input id="tName" placeholder="Team name, e.g. 1234 Strategy" maxlength="40" autocomplete="off" aria-label="Team name"><input id="tBy" placeholder="Your name" maxlength="40" autocomplete="off" aria-label="Your name" value="${esc(lsGet('pb.myName') || '')}"><input id="tCode" inputmode="numeric" maxlength="4" placeholder="Code (4 digits)" autocomplete="off" aria-label="4-digit code"><button class="primary">Create team</button>
     <label class="chk"><input type="checkbox" id="tCopy" ${Object.keys(P.plays).length ? 'checked' : ''}> Copy the plays and autos you have open now into the new team</label></form>
     <p class="muted" style="font-size:12px;margin-top:4px">The code keeps teams apart in the app, but it isn’t strong security. Don’t rely on it to hide strategy from other FRC teams.</p>
     <div class="row"><span class="grow"></span><button id="tClose">Close</button></div>`;
@@ -2552,15 +2555,17 @@ async function switchSpace(id, carry) {
 $('#teamModal').addEventListener('submit', e => {
   e.preventDefault(); const fm = e.target;
   if (fm.id === 'tNew') {
-    const name = $('#tName').value.trim(), code = $('#tCode').value.trim();
+    const name = $('#tName').value.trim(), code = $('#tCode').value.trim(), by = $('#tBy').value.trim();
     if (!name) return renderTeamErr('Give the team a name.');
+    if (!by) return renderTeamErr('Put your name in so people know who made the team.');
     if (!/^\d{4}$/.test(code)) return renderTeamErr('The code needs to be exactly 4 digits.');
     if (Object.values(TEAMS).some(t => t.name.toLowerCase() === name.toLowerCase())) return renderTeamErr('There’s already a team with that name.');
-    const salt = uid() + uid(), t = { id: 't' + uid(), name: name.slice(0, 40), salt, hash: codeHash(salt, code), color: COLORS[Object.keys(TEAMS).length % COLORS.length], created: Date.now(), updated: Date.now() };
+    const salt = uid() + uid(), t = { id: 't' + uid(), name: name.slice(0, 40), salt, hash: codeHash(salt, code), color: COLORS[Object.keys(TEAMS).length % COLORS.length], creator: by.slice(0, 40), created: Date.now(), updated: Date.now() };
+    lsSet('pb.myName', by.slice(0, 40));
     TEAMS[t.id] = { ...t, _pending: true }; cacheTeams();
     if (SYNC.db) SYNC.db.doc('teams/' + t.id).set(t).then(() => { if (TEAMS[t.id]) delete TEAMS[t.id]._pending; cacheTeams(); }).catch(err => toast(err && err.code === 'invalid_argument' ? 'You can only view here, so the team couldn’t be saved for others.' : 'Couldn’t save the team online yet. It works on this device for now.'));
     const carry = $('#tCopy').checked ? { S: clone(S), plays: clone(P.plays), folders: clone(P.folders), cfg: clone(CFG), bg: clone(BG.filter(b => !b.local)) } : null;
-    closeTeams(); switchSpace(t.id, carry).then(() => toast(`Team “${t.name}” made. Share the code ${code} with your teammates.`));
+    closeTeams(); switchSpace(t.id, carry).then(() => toast(`Team “${t.name}” made by ${t.creator}. Share the code ${code} with your teammates.`));
     return;
   }
   if (fm.classList.contains('tjoin')) {
